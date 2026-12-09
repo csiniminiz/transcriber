@@ -150,9 +150,9 @@ def _engine_url():
     machine = platform.machine().lower()
     arm = machine in ("arm64", "aarch64")
     if sys.platform == "darwin":
-        arch = "arm64" if arm else "x64"
-        return ("https://github.com/%s/releases/download/%s/whisper-server-macos-%s.tar.gz"
-                % (RELEASE_REPO, ENGINE_RELEASE_TAG, arch))
+        # One universal engine runs on both Apple silicon and Intel Macs.
+        return ("https://github.com/%s/releases/download/%s/whisper-server-macos-universal.tar.gz"
+                % (RELEASE_REPO, ENGINE_RELEASE_TAG))
     if os.name == "nt":
         asset = "whisper-bin-win-cpu-arm64.zip" if arm else "whisper-bin-x64.zip"
         return ("https://github.com/ggml-org/whisper.cpp/releases/download/%s/%s"

@@ -30,17 +30,9 @@ jobs:
           }
 
   engine:
-    name: Whisper engine (macOS ${{ matrix.arch }})
+    name: Whisper engine (macOS universal)
     needs: verify
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -50,12 +42,13 @@ jobs:
           cmake -S engine-src -B engine-build \
             -DCMAKE_BUILD_TYPE=Release \
             -DGGML_NATIVE=OFF \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DWHISPER_BUILD_TESTS=OFF
           cmake --build engine-build --config Release --target whisper-server -j "$(sysctl -n hw.ncpu)"
 
       - name: Package engine
         run: |
-          out="out/whisper-server-macos-${{ matrix.arch }}"
+          out="out/whisper-server-macos-universal"
           mkdir -p "$out"
           cp engine-build/bin/whisper-server "$out/"
           cp engine-build/bin/*.dylib "$out/" 2>/dev/null || true
@@ -63,13 +56,14 @@ jobs:
             install_name_tool -add_rpath @loader_path "$file" 2>/dev/null || true
             codesign --force --sign - "$file"
           done
-          tar -czf "whisper-server-macos-${{ matrix.arch }}.tar.gz" -C out "whisper-server-macos-${{ matrix.arch }}"
-          tar -tzf "whisper-server-macos-${{ matrix.arch }}.tar.gz"
+          lipo -info "$out/whisper-server"
+          tar -czf "whisper-server-macos-universal.tar.gz" -C out "whisper-server-macos-universal"
+          tar -tzf "whisper-server-macos-universal.tar.gz"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: engine-${{ matrix.arch }}
-          path: whisper-server-macos-${{ matrix.arch }}.tar.gz
+          name: engine-universal
+          path: whisper-server-macos-universal.tar.gz
           if-no-files-found: error
 
   engine-release:
@@ -122,17 +116,9 @@ jobs:
           if-no-files-found: error
 
   macos:
-    name: macOS installer (${{ matrix.arch }})
+    name: macOS installer (universal)
     needs: verify
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -143,12 +129,12 @@ jobs:
       - name: Install build tools
         run: python -m pip install --upgrade pip pyinstaller
 
-      - name: Build disk image
-        run: python packaging/build.py --arch ${{ matrix.arch }}
+      - name: Build universal disk image
+        run: python packaging/build.py --arch universal
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.arch }}
+          name: macos-universal
           path: dist/*.dmg
           if-no-files-found: error
 

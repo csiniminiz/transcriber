@@ -22,8 +22,7 @@ Download the installer for your operating system from the GitHub Releases page:
 | Platform | File |
 | --- | --- |
 | Windows 10/11 (64-bit) | `Transcriber-1.0.0-windows-x64-setup.exe` |
-| macOS 11+ (Apple silicon) | `Transcriber-1.0.0-macos-arm64.dmg` |
-| macOS 11+ (Intel) | `Transcriber-1.0.0-macos-x64.dmg` |
+| macOS 11+ (Apple silicon or Intel) | `Transcriber-1.0.0-macos-universal.dmg` |
 | Linux (64-bit) | `Transcriber-1.0.0-linux-x64.AppImage` or `.deb` |
 
 The installers do not contain Whisper. On first launch the app shows a setup screen with a checkbox that is already ticked: it downloads the official whisper.cpp engine and the `ggml-large-v3-turbo` speech model (about 1.6 GB) once. **Transcriber cannot work without Whisper**, so the install button stays disabled if the box is unticked.

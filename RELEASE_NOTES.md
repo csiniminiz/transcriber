@@ -45,8 +45,7 @@ You do **not** need a gaming PC or a graphics card. A normal laptop from the las
 | Your computer | Download |
 | --- | --- |
 | Windows 10 or 11 (most PCs) | `Transcriber-1.0.0-windows-x64-setup.exe` |
-| Apple Mac with Apple silicon (M1, M2, M3, M4…) | `Transcriber-1.0.0-macos-arm64.dmg` |
-| Apple Mac with an Intel processor | `Transcriber-1.0.0-macos-x64.dmg` |
+| Apple Mac (Apple silicon or Intel) | `Transcriber-1.0.0-macos-universal.dmg` |
 | Linux (most distributions) | `Transcriber-1.0.0-linux-x64.AppImage` |
 | Debian / Ubuntu, if you prefer a normal package | `Transcriber-1.0.0-linux-x64.deb` |
 
@@ -63,8 +62,7 @@ The app installs for the current user, so no administrator password is needed.
 
 ## macOS
 
-1. Download the `.dmg` that matches your Mac.
-   - Not sure? Click the Apple menu → **About This Mac**. “Apple M…” means Apple silicon; “Intel” means the Intel download.
+1. Download the `.dmg`. One file works on both Apple silicon and Intel Macs.
 2. Open the `.dmg` and drag **Transcriber** into the **Applications** folder.
 3. Open Applications and double-click Transcriber.
 4. macOS will warn that the app is from an unidentified developer because this release is not notarized. Do one of these:

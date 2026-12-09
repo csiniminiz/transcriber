@@ -131,6 +131,8 @@ def build_pyinstaller(version, arch):
             "--icon", os.path.join(ASSETS, "transcriber.icns"),
             "--osx-bundle-identifier", APP_ID,
         ]
+        if arch == "universal":
+            args += ["--target-arch", "universal2"]
 
     run(args + [os.path.join(PKG, "launcher.py")])
 
