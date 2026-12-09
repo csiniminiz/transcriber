@@ -176,8 +176,16 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          name: windows-installer
           path: release
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-universal
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: release
 
       - name: Checksums
         run: |
