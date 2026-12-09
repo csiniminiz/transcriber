@@ -281,7 +281,10 @@ def build_deb(version, arch):
     installed_kb = 0
     for base, _dirs, files in os.walk(debroot):
         for name in files:
-            installed_kb += os.path.getsize(os.path.join(base, name)) // 1024
+            path = os.path.join(base, name)
+            if os.path.islink(path):
+                continue
+            installed_kb += os.lstat(path).st_size // 1024
     installed_kb += 64
 
     control = """Package: transcriber
