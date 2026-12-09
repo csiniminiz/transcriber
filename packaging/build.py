@@ -74,6 +74,7 @@ def _stage_web_root():
     shutil.copytree(os.path.join(ROOT, "js"), os.path.join(stage, "js"))
     for icon in ("icon-pixel-128.png", "icon-pixel-light-128.png"):
         shutil.copy2(os.path.join(ROOT, "assets", icon), os.path.join(stage, "assets", icon))
+    shutil.copy2(os.path.join(ASSETS, "cacert.pem"), os.path.join(stage, "assets", "cacert.pem"))
     return stage
 
 

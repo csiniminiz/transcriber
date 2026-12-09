@@ -12,6 +12,7 @@ import os
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -34,6 +35,22 @@ if PACKAGED:
     WEB_ROOT = os.path.join(getattr(sys, "_MEIPASS", ROOT), "web")
 else:
     WEB_ROOT = ROOT
+
+# Frozen builds use their own OpenSSL and do not inherit the system trust
+# store, so ship a CA bundle for the one-time Whisper/AI downloads.
+CA_BUNDLE = os.path.join(WEB_ROOT, "assets", "cacert.pem")
+if PACKAGED and os.path.isfile(CA_BUNDLE):
+    os.environ.setdefault("SSL_CERT_FILE", CA_BUNDLE)
+    os.environ.setdefault("REQUESTS_CA_BUNDLE", CA_BUNDLE)
+
+
+def _ssl_context():
+    try:
+        if os.path.isfile(CA_BUNDLE):
+            return ssl.create_default_context(cafile=CA_BUNDLE)
+    except Exception:
+        pass
+    return ssl.create_default_context()
 WHISPER_TAG = "b5907"
 MODEL_NAME = "ggml-large-v3-turbo.bin"
 MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + MODEL_NAME
@@ -131,7 +148,7 @@ def _user_agent():
 
 def _download(url, destination, progress):
     request = urllib.request.Request(url, headers={"User-Agent": _user_agent()})
-    with urllib.request.urlopen(request, timeout=120) as response:
+    with urllib.request.urlopen(request, timeout=120, context=_ssl_context()) as response:
         total = int(response.headers.get("Content-Length") or 0)
         downloaded = 0
         with open(destination, "wb") as out:
