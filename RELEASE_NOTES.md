@@ -1,0 +1,114 @@
+# Transcriber 1.0.0
+
+Transcriber turns recordings into editable text on your own computer. No account, no cloud, no audio ever leaves your machine.
+
+## How it works, in plain English
+
+Whisper is a free, open-source speech-recognition model: a program trained on a very large amount of speech so it can turn sound into words. It is not a website and it does not “listen” for you in the background. When you record something, Transcriber hands the audio to Whisper running on your own computer and shows you the text.
+
+The window you see is just the interface. A small helper program on your computer connects that window to Whisper and keeps everything on `127.0.0.1`, which means “this computer only”. Nothing is uploaded.
+
+Whisper is good, but not magic. Names, strong accents, background noise and people talking over each other may need a quick correction. All text is editable, and your original audio stays available for playback.
+
+## Will my computer run it?
+
+You do **not** need a gaming PC or a graphics card. A normal laptop from the last several years is enough.
+
+| | Minimum | Comfortable |
+| --- | --- | --- |
+| System | Windows 10/11 64-bit, macOS 11+, or 64-bit Linux (Ubuntu 22.04 or similar) | Same |
+| Processor | 4 CPU cores (Intel/AMD or Apple silicon) | 6 or more cores, or Apple silicon |
+| Memory | 8 GB RAM | 16 GB RAM |
+| Free disk space | 10 GB (app + 1.6 GB speech model + recordings) | 20 GB |
+| Graphics card | Not required | NVIDIA GPU can speed things up; Apple silicon uses its built-in GPU automatically |
+
+**Speed:** a 10-minute recording usually takes a few minutes on a modern laptop. On an older 4-core machine it can take roughly as long as the recording. The first transcription after launch is slower because the model is loading.
+
+**The optional AI assistant** needs more room: about 6.5 GB extra for the runtime and model, and 16 GB of RAM is recommended. Core transcription works without it.
+
+## Which file do I download?
+
+| Your computer | Download |
+| --- | --- |
+| Windows 10 or 11 (most PCs) | `Transcriber-1.0.0-windows-x64-setup.exe` |
+| Apple Mac with Apple silicon (M1, M2, M3, M4…) | `Transcriber-1.0.0-macos-arm64.dmg` |
+| Apple Mac with an Intel processor | `Transcriber-1.0.0-macos-x64.dmg` |
+| Linux (most distributions) | `Transcriber-1.0.0-linux-x64.AppImage` |
+| Debian / Ubuntu, if you prefer a normal package | `Transcriber-1.0.0-linux-x64.deb` |
+
+The installers are small because the speech engine is downloaded the first time you open the app (see below).
+
+## Windows
+
+1. Download the `.exe` file.
+2. Double-click it. Windows may show **“Windows protected your PC”** because this release is not signed with a commercial certificate. Click **More info**, then **Run anyway**.
+3. Follow the installer. It creates a Start Menu entry, a desktop shortcut and a normal uninstaller.
+4. Open Transcriber from the Start Menu.
+
+The app installs for the current user, so no administrator password is needed.
+
+## macOS
+
+1. Download the `.dmg` that matches your Mac.
+   - Not sure? Click the Apple menu → **About This Mac**. “Apple M…” means Apple silicon; “Intel” means the Intel download.
+2. Open the `.dmg` and drag **Transcriber** into the **Applications** folder.
+3. Open Applications and double-click Transcriber.
+4. macOS will warn that the app is from an unidentified developer because this release is not notarized. Do one of these:
+   - Right-click (or Control-click) **Transcriber** and choose **Open**, then **Open** again; or
+   - Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+5. macOS 11 or newer is required.
+
+You can remove the app later by dragging it from Applications to the Trash.
+
+## Linux
+
+**AppImage (recommended)**
+
+1. Download the `.AppImage` file.
+2. Make it executable: right-click the file → **Properties → Permissions → Allow executing as a program**.
+3. Double-click it. If your desktop refuses to launch it, open a terminal once and run `chmod +x Transcriber-1.0.0-linux-x64.AppImage`, then double-click again.
+
+**.deb package**
+
+1. Download the `.deb`.
+2. Double-click it and install with your software centre, or run `sudo apt install ./Transcriber-1.0.0-linux-x64.deb`.
+
+## First launch: Whisper setup (required)
+
+Transcriber is only the interface; the actual transcription is done by Whisper, an open-source speech engine.
+
+On the first launch you will see a setup screen with a checkbox that is **already ticked**:
+
+> ☑ Download the Whisper engine and speech model — **required**
+
+Press **Install Whisper**. The app downloads:
+
+- the official whisper.cpp engine for your operating system (a few megabytes), and
+- the official `ggml-large-v3-turbo` speech model, about **1.6 GB**.
+
+This happens **once**. After that, the app works offline. If you untick the box the install button stays disabled, because **Transcriber cannot work without Whisper**. Make sure you have about 2 GB of free disk space and an internet connection for this one-time step.
+
+## Optional: local AI assistant
+
+The **AI** tab can summarise a transcript, extract action items and answer questions. It runs on your computer through [Ollama](https://ollama.com) and needs the `qwen2.5:7b` model. The AI tab shows a one-click setup button when the runtime is missing; the download is large (several GB), so it is optional and can be skipped.
+
+On Linux the automatic AI setup is not included in 1.0.0; the AI tab explains this. Core transcription works on all three platforms.
+
+## Speaker separation
+
+Automatic speaker diarization is not included in 1.0.0. It needs a gated Hugging Face model and a personal access token, which cannot be set up without a terminal. The existing manual tools for splitting and renaming speakers are included, and a bundled diarizer is planned for a future release.
+
+## Privacy
+
+- Audio, transcripts and AI requests stay on your computer.
+- The only network access is the one-time Whisper download, the optional AI download, and checks when you use the AI tab.
+- Transcripts are stored in your browser profile for the app’s local address.
+
+## If something goes wrong
+
+- **“Transcriber cannot work without Whisper”**: reopen the app and complete the setup screen.
+- **The browser opens but the status dot is offline**: the Whisper engine is still starting. Wait a few seconds, or restart the app.
+- **Downloads fail**: check your connection and free space, then press **Install Whisper** again. Partial downloads are discarded automatically.
+- **Windows SmartScreen / macOS warning**: expected for an unsigned release; use the steps above.
+
+Checksums for every file are in `SHA256SUMS.txt` on the release page.

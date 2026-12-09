@@ -6,6 +6,11 @@ models/
 __pycache__/
 *.pyc
 
+# Packaging output
+dist/
+build/
+*.spec
+
 # OS
 .DS_Store
 Thumbs.db

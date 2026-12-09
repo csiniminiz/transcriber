@@ -1,0 +1,339 @@
+/* First-run Whisper setup gate (packaged desktop builds only). */
+
+.setup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(900px 600px at 78% -10%, rgba(45, 212, 191, 0.16), transparent 60%),
+    radial-gradient(700px 500px at 0% 110%, rgba(255, 59, 92, 0.10), transparent 60%),
+    rgba(4, 7, 11, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow-y: auto;
+}
+
+.setup-card {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 34px 34px 22px;
+  border-radius: 24px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(170deg, var(--panel-2), var(--panel));
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  text-align: center;
+}
+
+.setup-badge {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.setup-badge img {
+  width: 80px;
+  height: 80px;
+  border-radius: 22px;
+  box-shadow: 0 10px 30px rgba(45, 212, 191, 0.22);
+}
+
+.setup-card h1 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.setup-lede {
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.setup-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 0, 0, 0.22);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.setup-check:hover {
+  border-color: rgba(94, 234, 212, 0.42);
+  background: rgba(94, 234, 212, 0.06);
+}
+
+.setup-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--accent-deep);
+}
+
+.setup-check strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.setup-check em {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-style: normal;
+  line-height: 1.45;
+}
+
+.setup-install {
+  width: 100%;
+  height: 46px;
+  justify-content: center;
+  margin-top: 18px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.setup-warning {
+  margin: 12px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.setup-progress {
+  margin-top: 20px;
+  text-align: left;
+}
+
+.setup-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.setup-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-deep), var(--accent));
+  transition: width 0.35s ease;
+}
+
+.setup-stage {
+  margin: 10px 0 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.setup-detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 16px;
+}
+
+.setup-error {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 107, 127, 0.4);
+  background: rgba(255, 107, 127, 0.12);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.setup-version {
+  margin: 18px 0 0;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 520px) {
+  .setup-card { padding: 26px 20px 18px; }
+  .setup-card h1 { font-size: 22px; }
+}
+
+/* Optional local-AI setup panel inside the AI tab. */
+
+.ai-setup {
+  margin: 0 0 18px;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  background: rgba(94, 234, 212, 0.06);
+}
+
+.ai-setup-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ai-setup-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+}
+
+.ai-setup-top strong {
+  display: block;
+  font-size: 14.5px;
+}
+
+.ai-setup-top span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ai-setup-lede {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ai-setup-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-setup-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--accent-deep);
+}
+
+.ai-setup-check strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.ai-setup-check em {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.ai-setup-btn {
+  height: 38px;
+}
+
+.ai-setup-warning {
+  margin: 8px 0 0;
+  color: var(--gold);
+  font-size: 11.5px;
+}
+
+.ai-setup-progress {
+  margin-top: 14px;
+}
+
+.ai-setup-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.ai-setup-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-deep), var(--accent));
+  transition: width 0.35s ease;
+}
+
+.ai-setup-stage {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-setup-detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  min-height: 15px;
+}
+
+.ai-setup-error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.setup-help {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.14);
+  text-align: left;
+}
+
+.setup-help summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  list-style: none;
+}
+
+.setup-help summary::-webkit-details-marker { display: none; }
+
+.setup-help summary::before {
+  content: "▸ ";
+  color: var(--accent);
+}
+
+.setup-help[open] summary::before { content: "▾ "; }
+
+.setup-help p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.setup-help ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.setup-help li + li { margin-top: 4px; }

@@ -1,0 +1,451 @@
+/* ==========================================================================
+   Button frames inspired by the CREDITS button in Totally Spies Academy
+   (totallyspiesacademy.com, 2008): pale outer edge, glossy purple frame,
+   thin light inner line, dark plum centre, pixel capitals.
+   Loaded last so it wins over the earlier theme layers.
+   ========================================================================== */
+
+.btn {
+  border: 2px solid #ffc9f0;
+  border-radius: 4px;
+  color: #fff1ff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #5f136c 0%, #36063f 100%);
+  box-shadow:
+    inset 0 0 0 3px #a02ab8,
+    inset 0 0 0 4px #ffd9f5,
+    0 0 0 1px #6e0a64,
+    0 3px 0 #24002b,
+    0 5px 12px rgba(70, 0, 70, 0.22);
+  font-family: "Silkscreen", "Verdana", sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 #2a0033;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.btn svg {
+  filter: drop-shadow(0 1px 0 rgba(42, 0, 51, 0.8));
+}
+
+.btn:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #7a1a8c 0%, #4a0a58 100%);
+  box-shadow:
+    inset 0 0 0 3px #d400b8,
+    inset 0 0 0 4px #ffe0ff,
+    0 0 0 1px #ff6fd8,
+    0 3px 0 #24002b,
+    0 0 18px rgba(255, 79, 163, 0.55);
+  transform: translateY(-1px);
+}
+
+.btn.primary {
+  color: #ffffff;
+  border-color: #fff0b8;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #ff5cae 0%, #a80063 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff2d95,
+    inset 0 0 0 4px #ffe6a3,
+    0 0 0 1px #c400a8,
+    0 3px 0 #4a0033,
+    0 5px 14px rgba(196, 0, 168, 0.28);
+  text-shadow: 0 1px 0 #5a0033;
+}
+
+.btn.primary:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #ff77bd 0%, #d0007a 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff4fa3,
+    inset 0 0 0 4px #fff7d6,
+    0 0 0 1px #ff7a00,
+    0 3px 0 #4a0033,
+    0 0 20px rgba(255, 122, 0, 0.4);
+}
+
+.btn.gold {
+  color: #eaffff;
+  border-color: #d6ffb0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #0d7c7c 0%, #003b3b 100%);
+  box-shadow:
+    inset 0 0 0 3px #00b3b3,
+    inset 0 0 0 4px #c9fff0,
+    0 0 0 1px #007a6a,
+    0 3px 0 #002b2b,
+    0 5px 12px rgba(0, 70, 70, 0.22);
+  text-shadow: 0 1px 0 #00302d;
+}
+
+.btn.gold:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #14a0a0 0%, #005a5a 100%);
+  box-shadow:
+    inset 0 0 0 3px #00d6d6,
+    inset 0 0 0 4px #e6fff9,
+    0 0 0 1px #b6ff4b,
+    0 3px 0 #002b2b,
+    0 0 18px rgba(0, 193, 193, 0.45);
+}
+
+.btn.danger {
+  color: #ffe6f0;
+  border-color: #ffd0dc;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #7a1030 0%, #3a0014 100%);
+  box-shadow:
+    inset 0 0 0 3px #d5001e,
+    inset 0 0 0 4px #ffc2d2,
+    0 0 0 1px #8a0018,
+    0 3px 0 #26000d,
+    0 5px 12px rgba(80, 0, 20, 0.22);
+  text-shadow: 0 1px 0 #3a0010;
+}
+
+.btn.danger:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #a00028 0%, #5a001e 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff2d4a,
+    inset 0 0 0 4px #ffe0e8,
+    0 0 0 1px #ff4f7a,
+    0 3px 0 #26000d,
+    0 0 18px rgba(255, 59, 92, 0.4);
+}
+
+/* Top-bar action keeps the same frame but burns a little brighter. */
+.topbar .btn.primary,
+.top-actions .btn.primary {
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #ff64b6 0%, #b80072 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff7a00,
+    inset 0 0 0 4px #fff3c4,
+    0 0 0 1px #e6007e,
+    0 3px 0 #4a0033,
+    0 0 18px rgba(255, 45, 149, 0.38);
+  text-shadow: 0 1px 0 #5a0033;
+}
+
+.topbar .btn.primary:hover,
+.top-actions .btn.primary:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #ff86c6 0%, #d00082 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff9a3c,
+    inset 0 0 0 4px #fffbe6,
+    0 0 0 1px #ff2d95,
+    0 3px 0 #4a0033,
+    0 0 22px rgba(255, 122, 0, 0.45);
+}
+
+/* Square icon buttons use a slimmer version of the same frame. */
+.icon-btn {
+  border: 2px solid #ffc9f0;
+  border-radius: 4px;
+  color: #ffe6ff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #5f136c 0%, #36063f 100%);
+  box-shadow:
+    inset 0 0 0 2px #a02ab8,
+    inset 0 0 0 3px #ffd9f5,
+    0 0 0 1px #6e0a64,
+    0 2px 0 #24002b;
+}
+
+.icon-btn:hover {
+  border-color: #ffffff;
+  color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #7a1a8c 0%, #4a0a58 100%);
+  box-shadow:
+    inset 0 0 0 2px #d400b8,
+    inset 0 0 0 3px #ffe0ff,
+    0 0 0 1px #ff6fd8,
+    0 2px 0 #24002b,
+    0 0 12px rgba(255, 79, 163, 0.45);
+}
+
+.icon-btn.danger:hover {
+  color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #a00028 0%, #5a001e 100%);
+  box-shadow:
+    inset 0 0 0 2px #ff2d4a,
+    inset 0 0 0 3px #ffe0e8,
+    0 0 0 1px #ff4f7a,
+    0 2px 0 #26000d,
+    0 0 12px rgba(255, 59, 92, 0.38);
+}
+
+.theme-toggle {
+  width: 94px;
+  min-width: 94px;
+  padding: 0 8px;
+  gap: 5px;
+  justify-content: center;
+  font-size: 9.5px;
+}
+
+/* ==========================================================================
+   Dark mode — deeper plum, brighter pink frame glow
+   ========================================================================== */
+
+html[data-theme="dark"] .btn {
+  color: #fff0ff;
+  border: 2px solid #ffb3e6;
+  border-radius: 4px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #4f0f5c 0%, #26032e 100%);
+  box-shadow:
+    inset 0 0 0 3px #b42ad0,
+    inset 0 0 0 4px #ffc9f5,
+    0 0 0 1px #ff4fa3,
+    0 3px 0 #100018,
+    0 0 16px rgba(255, 79, 163, 0.22);
+  font-family: "Silkscreen", "Verdana", sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 #1a0020;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+html[data-theme="dark"] .btn:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #6b167c 0%, #3a0748 100%);
+  box-shadow:
+    inset 0 0 0 3px #e000c4,
+    inset 0 0 0 4px #ffe0ff,
+    0 0 0 1px #ff8fc8,
+    0 3px 0 #100018,
+    0 0 22px rgba(255, 79, 163, 0.65);
+}
+
+html[data-theme="dark"] .btn.primary {
+  color: #ffffff;
+  border-color: #fff6d0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #ff4fa3 0%, #8a0052 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff7a00,
+    inset 0 0 0 4px #fff3c4,
+    0 0 0 1px #ff2d95,
+    0 3px 0 #2f0020,
+    0 0 20px rgba(255, 45, 149, 0.4);
+}
+
+html[data-theme="dark"] .btn.primary:hover {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #ff77bd 0%, #b8006a 100%);
+  box-shadow:
+    inset 0 0 0 3px #ffb000,
+    inset 0 0 0 4px #fffbe6,
+    0 0 0 1px #ff7a00,
+    0 3px 0 #2f0020,
+    0 0 24px rgba(255, 122, 0, 0.5);
+}
+
+html[data-theme="dark"] .btn.gold {
+  color: #eaffff;
+  border-color: #d6ffb0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #0b6b6b 0%, #002e2e 100%);
+  box-shadow:
+    inset 0 0 0 3px #00c1c1,
+    inset 0 0 0 4px #c9fff0,
+    0 0 0 1px #b6ff4b,
+    0 3px 0 #001c1c,
+    0 0 16px rgba(0, 224, 224, 0.22);
+}
+
+html[data-theme="dark"] .btn.gold:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #12a0a0 0%, #005050 100%);
+  box-shadow:
+    inset 0 0 0 3px #00e0e0,
+    inset 0 0 0 4px #e6fff9,
+    0 0 0 1px #b6ff4b,
+    0 3px 0 #001c1c,
+    0 0 22px rgba(0, 224, 224, 0.5);
+}
+
+html[data-theme="dark"] .btn.danger {
+  color: #ffe6f0;
+  border-color: #ffd0dc;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #6b0c28 0%, #2e0010 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff2d4a,
+    inset 0 0 0 4px #ffc2d2,
+    0 0 0 1px #ff4f7a,
+    0 3px 0 #180008,
+    0 0 14px rgba(255, 59, 92, 0.22);
+}
+
+html[data-theme="dark"] .btn.danger:hover {
+  color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #a00028 0%, #500018 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff5c78,
+    inset 0 0 0 4px #ffe0e8,
+    0 0 0 1px #ff4f7a,
+    0 3px 0 #180008,
+    0 0 22px rgba(255, 59, 92, 0.5);
+}
+
+html[data-theme="dark"] .topbar .btn.primary,
+html[data-theme="dark"] .top-actions .btn.primary {
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #ff5cae 0%, #9a005e 100%);
+  box-shadow:
+    inset 0 0 0 3px #ff9a3c,
+    inset 0 0 0 4px #fffbe6,
+    0 0 0 1px #ff2d95,
+    0 3px 0 #2f0020,
+    0 0 22px rgba(255, 45, 149, 0.45);
+}
+
+html[data-theme="dark"] .topbar .btn.primary:hover,
+html[data-theme="dark"] .top-actions .btn.primary:hover {
+  border: 2px solid #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #ff86c6 0%, #c00078 100%);
+  box-shadow:
+    inset 0 0 0 3px #ffb000,
+    inset 0 0 0 4px #fff3c4,
+    0 0 0 1px #ff7a00,
+    0 3px 0 #2f0020,
+    0 0 26px rgba(255, 122, 0, 0.55);
+}
+
+html[data-theme="dark"] .theme-toggle {
+  width: 94px;
+  min-width: 94px;
+  padding: 0 8px;
+  gap: 5px;
+  justify-content: center;
+  font-size: 9.5px;
+}
+
+html[data-theme="dark"] .icon-btn {
+  color: #ffe6ff;
+  border-color: #ffb3e6;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #4f0f5c 0%, #26032e 100%);
+  box-shadow:
+    inset 0 0 0 2px #b42ad0,
+    inset 0 0 0 3px #ffc9f5,
+    0 0 0 1px #ff4fa3,
+    0 2px 0 #100018;
+}
+
+html[data-theme="dark"] .icon-btn:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #6b167c 0%, #3a0748 100%);
+  box-shadow:
+    inset 0 0 0 2px #e000c4,
+    inset 0 0 0 3px #ffe0ff,
+    0 0 0 1px #ff8fc8,
+    0 2px 0 #100018,
+    0 0 14px rgba(255, 79, 163, 0.55);
+}
+
+/* Keep the pressed state after the dark rules so it is not lost. */
+.btn:active,
+.topbar .btn.primary:active,
+.top-actions .btn.primary:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 0 0 3px #a02ab8,
+    inset 0 0 0 4px #ffd9f5,
+    0 0 0 1px #6e0a64,
+    0 1px 0 #24002b;
+}
+
+.btn.primary:active,
+.topbar .btn.primary:active,
+.top-actions .btn.primary:active {
+  box-shadow:
+    inset 0 0 0 3px #ff2d95,
+    inset 0 0 0 4px #ffe6a3,
+    0 0 0 1px #c400a8,
+    0 1px 0 #4a0033;
+}
+
+.btn.gold:active {
+  box-shadow:
+    inset 0 0 0 3px #00b3b3,
+    inset 0 0 0 4px #c9fff0,
+    0 0 0 1px #007a6a,
+    0 1px 0 #002b2b;
+}
+
+.btn.danger:active {
+  box-shadow:
+    inset 0 0 0 3px #d5001e,
+    inset 0 0 0 4px #ffc2d2,
+    0 0 0 1px #8a0018,
+    0 1px 0 #26000d;
+}
+
+.btn:focus-visible,
+.icon-btn:focus-visible {
+  outline: 2px solid #fff3a3;
+  outline-offset: 2px;
+}

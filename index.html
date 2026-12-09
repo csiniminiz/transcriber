@@ -3,10 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0b0f14">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#e6007e">
+<link rel="icon" type="image/png" href="assets/icon-pixel-light-128.png">
 <title>Transcriber — local speech to text</title>
+<script>
+  try {
+    var savedTheme = JSON.parse(localStorage.getItem('transcriber.v1') || '{}');
+    if (savedTheme.theme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      var faviconLink = document.querySelector('link[rel="icon"]');
+      if (faviconLink) faviconLink.href = 'assets/icon-pixel-128.png';
+    }
+  } catch (e) { /* ignore */ }
+</script>
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/retro.css">
+<link rel="stylesheet" href="css/tumblr.css">
+<link rel="stylesheet" href="css/dark.css">
+<link rel="stylesheet" href="css/spies.css">
+<link rel="stylesheet" href="css/tsf.css">
+<link rel="stylesheet" href="css/game-buttons.css">
+<link rel="stylesheet" href="css/ai-tab.css">
+<link rel="stylesheet" href="css/playback.css">
+<link rel="stylesheet" href="css/setup.css">
 </head>
 <body>
 
@@ -14,12 +34,16 @@
   <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M9 21h6"/></symbol>
   <symbol id="i-mic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5A3 3 0 0 1 15 5v6"/><path d="M9 9.5V13a3 3 0 0 0 4.8 2.4"/><path d="M5 11a7 7 0 0 0 10.8 5.9M19 11a7 7 0 0 1-.4 2.3"/><path d="M12 18v3M9 21h6"/><path d="M3 3l18 18"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 7-5 5 5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-display" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8M12 16.5V21"/><path d="M7.5 9.5v2M10.5 7.5v4M13.5 6.5v6M16.5 8.5v2"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 5v14M15.5 5v14"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.2v13.6L19 12z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
@@ -29,13 +53,59 @@
   <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17.5" cy="9" r="2.3"/><path d="M16 14.6a4.6 4.6 0 0 1 4.5 4.4"/></symbol>
 </svg>
 
+<div class="setup-overlay" id="setupOverlay" hidden>
+  <div class="setup-card" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <div class="setup-badge">
+      <img src="assets/icon-pixel-light-128.png" alt="" width="80" height="80">
+    </div>
+    <h1 id="setupTitle">Set up Transcriber</h1>
+    <p class="setup-lede">Transcriber runs entirely on this computer. It needs the Whisper speech engine and a speech model (about 1.6&nbsp;GB, downloaded once from the official whisper.cpp project).</p>
+    <label class="setup-check" for="setupAccept">
+      <input type="checkbox" id="setupAccept" checked>
+      <span>
+        <strong>Download the Whisper engine and speech model</strong>
+        <em>Required — Transcriber cannot work without Whisper.</em>
+      </span>
+    </label>
+    <button class="btn primary setup-install" id="setupInstall" type="button">
+      <svg><use href="#i-download"/></svg><span>Install Whisper</span>
+    </button>
+    <p class="setup-warning" id="setupWarning" hidden>Transcriber cannot work without Whisper. Keep this box checked to continue.</p>
+    <details class="setup-help">
+      <summary>Will my computer run it?</summary>
+      <p>Transcriber runs on an ordinary computer; no graphics card is needed.</p>
+      <ul>
+        <li>Windows 10 or 11 (64-bit), macOS 11 or newer, or 64-bit Linux (Ubuntu 22.04 or similar).</li>
+        <li>At least 4 CPU cores, 8&nbsp;GB of memory and 10&nbsp;GB of free disk space.</li>
+        <li>Older laptops work but take longer. A 10-minute recording may take a few minutes; on a slow machine it can take about as long as the recording.</li>
+        <li>The optional AI assistant needs about 6.5&nbsp;GB more space and 16&nbsp;GB of memory is recommended.</li>
+      </ul>
+    </details>
+    <details class="setup-help">
+      <summary>How does this work?</summary>
+      <p>Whisper is a free, open-source speech-recognition model. It has been trained on many hours of speech so it can turn sound into words. Transcriber listens to your recording, gives the audio to Whisper on your own computer, and shows the text.</p>
+      <p>The page you see is just the interface. A small helper program on your computer connects the page to Whisper. Your audio is never uploaded. Whisper is good but not perfect: names, strong accents and people talking over each other may need a quick edit.</p>
+    </details>
+    <div class="setup-progress" id="setupProgress" hidden>
+      <div class="setup-bar"><div class="setup-fill" id="setupFill"></div></div>
+      <p class="setup-stage" id="setupStage">Preparing…</p>
+      <p class="setup-detail" id="setupDetail"></p>
+    </div>
+    <p class="setup-error" id="setupError" hidden></p>
+    <p class="setup-version">Transcriber <span id="setupVersion">1.0.0</span></p>
+  </div>
+</div>
+
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark"><svg><use href="#i-mic"/></svg></span>
+      <span class="brand-mark">
+        <img class="brand-icon brand-icon-light" src="assets/icon-pixel-light-128.png" alt="" width="52" height="52">
+        <img class="brand-icon brand-icon-dark" src="assets/icon-pixel-128.png" alt="" width="52" height="52">
+      </span>
       <div class="brand-text">
         <h1>Transcriber</h1>
-        <p>Local speech-to-text for meetings, interviews, and recordings.</p>
+        <p>Local speech-to-text for meetings, interviews, and recordings</p>
       </div>
     </div>
     <div class="top-actions">
@@ -43,6 +113,9 @@
         <i class="save-dot"></i>
         <span id="saveText">Saved</span>
       </span>
+      <button class="btn theme-toggle" id="themeBtn" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+        <span class="theme-icon" id="themeIcon">☀</span><span id="themeLabel">Light</span>
+      </button>
       <label class="lang-picker" title="Spoken language used for transcription">
         <span class="lang-label">Language</span>
         <select id="languageSelect" aria-label="Spoken language">
@@ -74,115 +147,294 @@
         <div class="ws-head">
           <input type="text" id="titleInput" class="title-input" placeholder="Untitled transcript" autocomplete="off" aria-label="Transcript title">
           <div class="ws-meta" id="wsMeta"></div>
-          <div class="toolbar">
-            <button class="btn" id="copyBtn" type="button" title="Copy plain text to the clipboard">
-              <svg><use href="#i-copy"/></svg><span>Copy</span>
-            </button>
-            <button class="btn gold" id="mdBtn" type="button" title="Download this transcript as Markdown">
-              <svg><use href="#i-download"/></svg><span>Export .md</span>
-            </button>
-            <button class="btn gold" id="txtBtn" type="button" title="Download this transcript as plain text">
-              <svg><use href="#i-download"/></svg><span>Export .txt</span>
-            </button>
-            <button class="icon-btn danger" id="delBtn" type="button" title="Delete transcript" aria-label="Delete transcript">
-              <svg><use href="#i-trash"/></svg>
-            </button>
+          <div class="ws-tabs-bar">
+            <div class="ws-tabs" role="tablist" aria-label="Views of this recording">
+              <button class="ws-tab active" id="wsTabTranscript" type="button" role="tab" aria-selected="true" aria-controls="wsViewTranscript">
+                <svg class="ws-tab-icon"><use href="#i-doc"/></svg>
+                <b>Transcript</b>
+              </button>
+              <button class="ws-tab" id="wsTabAi" type="button" role="tab" aria-selected="false" aria-controls="wsViewAi">
+                <svg class="ws-tab-icon"><use href="#i-spark"/></svg>
+                <b>AI assistant</b>
+              </button>
+            </div>
+            <span class="ws-tabs-label">Same recording</span>
           </div>
         </div>
 
-        <div class="live-card">
-          <button class="mic-btn" id="micBtn" type="button" title="Start recording" aria-label="Start recording">
-            <svg><use href="#i-mic"/></svg>
-          </button>
-
-          <div class="live-mid">
-            <div class="status-line">
-              <span class="rec-dot" id="recDot" aria-hidden="true"></span>
-              <strong id="liveStatus">Ready</strong>
-              <span class="clock-wrap">
-                <svg><use href="#i-clock"/></svg>
-                <span class="clock" id="clock">00:00</span>
-              </span>
+        <div class="ws-view ws-view-transcript" id="wsViewTranscript" role="tabpanel" aria-labelledby="wsTabTranscript">
+          <aside class="transcript-rail" aria-label="Transcript controls">
+            <div class="rail-head">
+              <span class="rail-title">Transcript actions</span>
+              <button class="rail-toggle" id="railWidthBtn" type="button" title="Toggle wide or narrow controls column" aria-label="Toggle controls column width">⇔</button>
             </div>
-            <div class="backend-line">Backend: <span class="backend-state checking" id="backend">checking…</span></div>
-            <div class="interim" id="interim" aria-live="polite"></div>
-          </div>
-
-          <div class="live-right">
-            <div class="live-buttons">
-              <button class="btn" id="pauseBtn" type="button" disabled title="Pause recording">
-                <svg><use href="#i-pause"/></svg><span>Pause</span>
-              </button>
-              <button class="btn" id="fileBtn" type="button" title="Transcribe an audio or video recording">
-                <svg><use href="#i-upload"/></svg><span>Transcribe a recording</span>
-              </button>
-            </div>
-            <div class="progress" id="progress" hidden></div>
-          </div>
-        </div>
-
-        <div class="speaker-bar">
-          <span class="label">Speaker</span>
-          <div class="chips" id="speakers"></div>
-          <button class="btn diarize-btn" id="diarizeBtn" type="button" title="Detect who spoke when">
-            <svg><use href="#i-users"/></svg><span>Auto-detect speakers</span>
-          </button>
-        </div>
-
-        <section class="ai-card" id="aiCard" aria-label="AI assistant">
-          <button class="ai-head" id="aiToggle" type="button" aria-expanded="true" aria-controls="aiBody">
-            <svg class="ai-chev"><use href="#i-chev"/></svg>
-            <svg class="ai-spark"><use href="#i-spark"/></svg>
-            <span class="ai-title">AI assistant</span>
-            <span class="ai-dot" id="aiDot" aria-hidden="true"></span>
-          </button>
-
-          <div class="ai-body" id="aiBody">
-            <div class="ai-row">
-              <label class="ai-label" for="aiModel">Model</label>
-              <input type="text" id="aiModel" class="ai-input ai-model" list="aiModels" value="llama3.2" autocomplete="off" spellcheck="false" aria-label="Ollama model">
-              <datalist id="aiModels"></datalist>
-              <button class="btn" id="aiRefresh" type="button" title="List models installed in Ollama">
-                <svg><use href="#i-refresh"/></svg><span>Refresh</span>
-              </button>
-            </div>
-
-            <div class="ai-actions">
-              <button class="btn" id="aiSummarize" type="button">Summarize</button>
-              <button class="btn" id="aiActionItems" type="button">Action items</button>
-              <button class="btn" id="aiCategorize" type="button">Categorize</button>
-            </div>
-
-            <div class="ai-row">
-              <input type="text" id="aiPrompt" class="ai-input ai-prompt" placeholder="Ask about this transcript…" autocomplete="off" aria-label="Ask the AI assistant">
-              <button class="btn primary" id="aiAsk" type="button">Ask</button>
-            </div>
-
-            <pre class="ai-output empty" id="aiOutput" aria-live="polite">Responses appear here.</pre>
-
-            <div class="ai-output-actions">
-              <button class="btn" id="aiCopy" type="button" disabled>
+            <div class="toolbar">
+              <button class="btn" id="copyBtn" type="button" title="Copy plain text to the clipboard">
                 <svg><use href="#i-copy"/></svg><span>Copy</span>
               </button>
-              <button class="btn" id="aiInsert" type="button" disabled>
-                <svg><use href="#i-plus"/></svg><span>Insert as line</span>
+              <button class="btn" id="undoBtn" type="button" disabled title="Undo the last transcript change">
+                <svg><use href="#i-undo"/></svg><span>Undo</span>
+              </button>
+              <button class="btn gold" id="mdBtn" type="button" title="Download this transcript as Markdown">
+                <svg><use href="#i-download"/></svg><span>Export .md</span>
+              </button>
+              <button class="btn gold" id="docxBtn" type="button" title="Download this transcript as a Word document">
+                <svg><use href="#i-download"/></svg><span>Export .docx</span>
+              </button>
+              <button class="btn gold" id="txtBtn" type="button" title="Download this transcript as plain text">
+                <svg><use href="#i-download"/></svg><span>Export .txt</span>
+              </button>
+              <button class="icon-btn danger" id="delBtn" type="button" title="Delete transcript" aria-label="Delete transcript">
+                <svg><use href="#i-trash"/></svg>
               </button>
             </div>
 
-            <div class="ai-status-line">
-              <span class="ai-status" id="aiStatus">idle</span>
-              <span class="ai-used" id="aiUsed"></span>
+            <div class="live-card">
+            <button class="mic-btn" id="micBtn" type="button" title="Start recording" aria-label="Start recording">
+              <svg><use href="#i-mic"/></svg>
+            </button>
+
+            <div class="live-mid">
+              <div class="status-line">
+                <span class="rec-dot" id="recDot" aria-hidden="true"></span>
+                <strong id="liveStatus">Ready</strong>
+                <span class="clock-wrap">
+                  <svg><use href="#i-clock"/></svg>
+                  <span class="clock" id="clock">00:00</span>
+                </span>
+              </div>
+              <div class="backend-line">Backend: <span class="backend-state checking" id="backend">checking…</span></div>
+              <div class="interim" id="interim" aria-live="polite"></div>
+            </div>
+
+            <div class="live-right">
+              <div class="live-buttons">
+                <button class="btn" id="pauseBtn" type="button" disabled title="Pause recording">
+                  <svg><use href="#i-pause"/></svg><span>Pause</span>
+                </button>
+                <button class="btn" id="fileBtn" type="button" title="Transcribe an audio or video recording, or drag and drop a file">
+                  <svg><use href="#i-upload"/></svg><span>Transcribe a recording</span>
+                </button>
+                <button class="btn" id="sysBtn" type="button" title="Transcribe audio playing on this computer. Choose Entire Screen and enable “Also share system audio”; nothing is saved.">
+                  <svg><use href="#i-display"/></svg><span>Computer audio</span>
+                </button>
+              </div>
+              <label class="auto-speakers" title="Run speaker detection first, then transcribe each speaker turn">
+                <input type="checkbox" id="autoSpeakers">
+                <span>Detect speakers first</span>
+              </label>
+              <label class="auto-speakers" title="Much faster, but assumes roughly two speakers">
+                <input type="checkbox" id="fastSpeakers">
+                <span>Fast (2 speakers)</span>
+              </label>
+              <label class="lang-picker input-picker" title="Audio input device — choose BlackHole 2ch for system audio in Firefox">
+                <span>Input</span>
+                <select id="inputDevice" aria-label="Audio input device"></select>
+              </label>
+              <label class="auto-speakers" title="Show a desktop notification when a transcription finishes">
+                <input type="checkbox" id="notifyDone">
+                <span>Notify when done</span>
+              </label>
+              <div class="progress" id="progress" hidden></div>
             </div>
           </div>
-        </section>
 
-        <div class="segments" id="segments" aria-live="polite"></div>
+          <div class="speaker-bar">
+            <span class="label">Speaker</span>
+            <div class="chips" id="speakers"></div>
+            <button class="btn diarize-btn" id="diarizeBtn" type="button" title="Detect who spoke when">
+              <svg><use href="#i-users"/></svg><span>Auto-detect speakers</span>
+            </button>
+          </div>
 
-        <div class="add-row">
-          <input type="text" id="addInput" class="add-input" placeholder="Type a line…" autocomplete="off" aria-label="Add a line">
-          <button class="btn primary" id="addBtn" type="button" title="Add line">
-            <svg><use href="#i-plus"/></svg><span>Add</span>
-          </button>
+          </aside>
+
+          <div class="rail-resizer" id="railResizer" tabindex="0" title="Drag to resize the controls column" role="separator" aria-orientation="vertical" aria-label="Resize controls column"></div>
+
+          <div class="transcript-main">
+          <div class="file-task" id="fileTask" hidden aria-live="polite">
+            <div class="file-task-main">
+              <svg class="file-task-icon"><use href="#i-upload"/></svg>
+              <div class="file-task-copy">
+                <strong id="fileTaskName">Recording</strong>
+                <span id="fileTaskStatus">Choose settings, then start.</span>
+                <span class="file-task-settings" id="fileTaskSettings"></span>
+              </div>
+            </div>
+            <div class="file-task-actions">
+              <button class="btn primary" id="fileStartBtn" type="button">Start transcription</button>
+              <button class="btn danger" id="fileCancelBtn" type="button">Cancel</button>
+            </div>
+          </div>
+
+          <div class="playback" id="playback" hidden aria-label="Audio playback">
+            <button class="playback-btn" id="playbackPlay" type="button" title="Play" aria-label="Play">
+              <svg><use id="playbackPlayIcon" href="#i-play"/></svg>
+            </button>
+            <div class="playback-core">
+              <div class="playback-head">
+                <span class="playback-name" id="playbackName">Recording</span>
+                <span class="playback-time"><span id="playbackCurrent">00:00</span> / <span id="playbackDuration">00:00</span></span>
+              </div>
+              <div class="playback-track" id="playbackTrack" role="slider" tabindex="0" aria-label="Audio position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="playback-fill" id="playbackFill"></div>
+                <span class="playback-thumb" id="playbackThumb"></span>
+                <span class="playback-tip" id="playbackTip" hidden>00:00</span>
+              </div>
+            </div>
+            <audio id="playbackAudio" preload="metadata"></audio>
+          </div>
+
+          <div class="segments" id="segments" aria-live="polite"></div>
+
+          <div class="add-row">
+            <input type="text" id="addInput" class="add-input" placeholder="Type a line…" autocomplete="off" aria-label="Add a line">
+            <button class="btn primary" id="addBtn" type="button" title="Add line">
+              <svg><use href="#i-plus"/></svg><span>Add</span>
+            </button>
+          </div>
+          </div>
+        </div>
+
+        <div class="ws-view ws-view-ai" id="wsViewAi" role="tabpanel" aria-labelledby="wsTabAi" hidden>
+          <section class="ai-card" id="aiCard" aria-label="AI assistant">
+            <div class="ai-head ai-head-static">
+              <svg class="ai-spark"><use href="#i-spark"/></svg>
+              <div class="ai-head-text">
+                <span class="ai-title">AI assistant</span>
+                <span class="ai-sub">Local analysis · nothing leaves this Mac</span>
+              </div>
+              <span class="ai-dot" id="aiDot" aria-hidden="true"></span>
+            </div>
+
+            <div class="ai-body" id="aiBody">
+              <div class="ai-setup" id="aiSetup" hidden>
+                <div class="ai-setup-top">
+                  <svg class="ai-setup-icon"><use href="#i-spark"/></svg>
+                  <div>
+                    <strong>Local AI assistant setup</strong>
+                    <span>Optional · runs on this computer</span>
+                  </div>
+                </div>
+                <p class="ai-setup-lede" id="aiSetupLede">Summaries and questions use Ollama and the qwen2.5:7b model. Download them once (about 6.5&nbsp;GB); nothing is sent to a server.</p>
+                <label class="ai-setup-check" id="aiSetupLabel" for="aiAccept">
+                  <input type="checkbox" id="aiAccept" checked>
+                  <span>
+                    <strong>Download Ollama and the qwen2.5:7b model</strong>
+                    <em>Required for the AI features. You can skip this and still transcribe.</em>
+                  </span>
+                </label>
+                <button class="btn primary ai-setup-btn" id="aiInstall" type="button">Set up local AI</button>
+                <p class="ai-setup-warning" id="aiSetupWarning" hidden>Keep this checked to install the AI runtime and model.</p>
+                <div class="ai-setup-progress" id="aiSetupProgress" hidden>
+                  <div class="ai-setup-bar"><div class="ai-setup-fill" id="aiSetupFill"></div></div>
+                  <p class="ai-setup-stage" id="aiSetupStage"></p>
+                  <p class="ai-setup-detail" id="aiSetupDetail"></p>
+                </div>
+                <p class="ai-setup-error" id="aiSetupError" hidden></p>
+              </div>
+
+              <div class="ai-model-bar">
+                <label class="ai-label" for="aiModel">Model</label>
+                <input type="text" id="aiModel" class="ai-input ai-model" list="aiModels" value="qwen2.5:7b" autocomplete="off" spellcheck="false" aria-label="Ollama model">
+                <datalist id="aiModels"></datalist>
+                <button class="btn" id="aiRefresh" type="button" title="List models installed in Ollama">
+                  <svg><use href="#i-refresh"/></svg><span>Refresh</span>
+                </button>
+                <span class="ai-model-note">Runs locally</span>
+              </div>
+
+              <div class="ai-panel-section">
+                <div class="ai-section-head">
+                  <h3>Quick actions</h3>
+                  <p>These use the transcript currently open.</p>
+                </div>
+                <div class="ai-action-grid">
+                  <button class="btn ai-action" id="aiSummarize" type="button">
+                    <b>Summarize</b><span>A short overview of the transcript</span>
+                  </button>
+                  <button class="btn ai-action" id="aiActionItems" type="button">
+                    <b>Action items</b><span>Decisions and follow-ups</span>
+                  </button>
+                  <button class="btn ai-action" id="aiCategorize" type="button">
+                    <b>Categorize</b><span>A short topic outline</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="ai-panel-section ai-thematic-section">
+                <div class="ai-section-head">
+                  <h3>✦ Thematic analysis</h3>
+                  <p>Codes the transcript, builds a codebook, and proposes themes. It can run across every recording.</p>
+                </div>
+                <div class="ai-thematic-row">
+                  <label class="ai-label" for="aiScope">Analyse</label>
+                  <select id="aiScope" class="ai-input ai-scope" aria-label="Thematic analysis scope" title="Analyse this recording or every recording">
+                    <option value="current">This recording</option>
+                    <option value="all">All recordings</option>
+                  </select>
+                  <button class="btn primary" id="aiThematic" type="button" title="Chunked open coding and candidate themes with the local model">Run analysis</button>
+                </div>
+              </div>
+
+              <div class="ai-progress" id="aiProgress" hidden aria-live="polite">
+                <div class="ai-progress-top">
+                  <div class="ai-progress-copy">
+                    <strong id="aiProgressStep">Preparing analysis…</strong>
+                    <span id="aiProgressDetail">Reading recordings</span>
+                  </div>
+                  <span class="ai-progress-eta" id="aiProgressTime">estimating…</span>
+                </div>
+                <div class="ai-progress-steps" id="aiProgressSteps">
+                  <span data-step="code">1 · Code</span>
+                  <span data-step="merge">2 · Merge</span>
+                  <span data-step="themes">3 · Themes</span>
+                  <span data-step="report">4 · Report</span>
+                </div>
+                <div class="ai-progress-track"><div class="ai-progress-fill" id="aiProgressFill"></div></div>
+                <div class="ai-progress-foot">
+                  <span id="aiProgressElapsed">0s elapsed</span>
+                  <button class="btn danger" id="aiCancel" type="button">Cancel</button>
+                </div>
+              </div>
+
+              <div class="ai-panel-section">
+                <div class="ai-section-head">
+                  <h3>Ask about the transcript</h3>
+                  <p>Ask a question and the answer stays on this computer.</p>
+                </div>
+                <div class="ai-row">
+                  <input type="text" id="aiPrompt" class="ai-input ai-prompt" placeholder="e.g. What did they decide about funding?" autocomplete="off" aria-label="Ask the AI assistant">
+                  <button class="btn primary" id="aiAsk" type="button">Ask</button>
+                </div>
+              </div>
+
+              <div class="ai-results">
+                <div class="ai-results-head">
+                  <span><svg><use href="#i-spark"/></svg> Results</span>
+                  <span class="ai-context" id="aiContext"></span>
+                  <span class="ai-used" id="aiUsed"></span>
+                </div>
+                <div class="ai-output empty" id="aiOutput" aria-live="polite">Run an action or ask a question — results appear here.</div>
+
+                <div class="ai-output-actions">
+                  <button class="btn" id="aiCopy" type="button" disabled>
+                    <svg><use href="#i-copy"/></svg><span>Copy</span>
+                  </button>
+                  <button class="btn" id="aiInsert" type="button" disabled>
+                    <svg><use href="#i-plus"/></svg><span>Insert as line</span>
+                  </button>
+                  <button class="btn" id="aiDownload" type="button" disabled title="Download the AI reply as Markdown">
+                    <svg><use href="#i-download"/></svg><span>Download .md</span>
+                  </button>
+                </div>
+
+                <div class="ai-status-line">
+                  <span class="ai-status" id="aiStatus">Ready</span>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -197,9 +449,36 @@
 
     </section>
   </main>
+
+  <div class="horoscope-bar" aria-label="Daily horoscope">
+    <span class="horoscope-label">★ daily horoscope</span>
+    <select id="zodiacSign" aria-label="Zodiac sign"></select>
+    <span class="horoscope-text" id="horoscopeText"></span>
+    <span class="horoscope-date" id="horoscopeDate"></span>
+  </div>
+
+  <div class="retro-footer" aria-hidden="true">
+    <div class="retro-ticker">
+      <span>✧･ﾟ: *✧･ﾟ:* <b>welcome to my transcript page</b> *:･ﾟ✧*:･ﾟ✧</span>
+      <span>🍉 <b>free palestine</b> 🍉</span>
+      <span>♡ your audio never leaves this computer ♡</span>
+      <span><em>NEW!</em> drag &amp; drop a recording anywhere</span>
+      <span><em>NEW!</em> desktop notification when transcription finishes</span>
+      <span>☆ best viewed at 1024 × 768 ☆</span>
+      <span>♡ you are visitor <b>#000042</b> ♡</span>
+      <span>made with whisper + glitter</span>
+    </div>
+  </div>
 </div>
 
 <input type="file" id="fileInput" accept="audio/*,video/*" hidden>
+<div class="drop-overlay" id="dropOverlay" hidden>
+  <div class="drop-card">
+    <svg><use href="#i-upload"/></svg>
+    <strong>Drop to transcribe</strong>
+    <span>Audio or video file</span>
+  </div>
+</div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div id="modalRoot"></div>
 

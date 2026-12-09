@@ -1,0 +1,4 @@
+#!/bin/sh
+# AppRun for the Transcriber AppImage.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/transcriber/Transcriber" "$@"

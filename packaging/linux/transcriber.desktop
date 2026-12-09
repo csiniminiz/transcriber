@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Transcriber
+GenericName=Speech to Text
+Comment=Record or open audio and turn it into editable transcripts, locally
+Exec=Transcriber
+TryExec=Transcriber
+Icon=transcriber
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=transcription;speech;audio;whisper;
+StartupNotify=true

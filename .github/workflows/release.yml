@@ -1,0 +1,212 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match APP_VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(python3 -c "import re;print(re.search(r'APP_VERSION\s*=\s*\"([^\"]+)\"', open('server/serve.py').read()).group(1))")
+          echo "app version: $version / tag: $GITHUB_REF_NAME"
+          test "v$version" = "$GITHUB_REF_NAME" || {
+            echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION $version"
+            exit 1
+          }
+
+  engine:
+    name: Whisper engine (macOS ${{ matrix.arch }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build whisper-server from the official whisper.cpp source
+        run: |
+          git clone --depth 1 --branch b5907 https://github.com/ggml-org/whisper.cpp engine-src
+          cmake -S engine-src -B engine-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF \
+            -DWHISPER_BUILD_TESTS=OFF
+          cmake --build engine-build --config Release --target whisper-server -j "$(sysctl -n hw.ncpu)"
+
+      - name: Package engine
+        run: |
+          out="out/whisper-server-macos-${{ matrix.arch }}"
+          mkdir -p "$out"
+          cp engine-build/bin/whisper-server "$out/"
+          cp engine-build/bin/*.dylib "$out/" 2>/dev/null || true
+          for file in "$out"/*.dylib "$out"/whisper-server; do
+            install_name_tool -add_rpath @loader_path "$file" 2>/dev/null || true
+            codesign --force --sign - "$file"
+          done
+          tar -czf "whisper-server-macos-${{ matrix.arch }}.tar.gz" -C out "whisper-server-macos-${{ matrix.arch }}"
+          tar -tzf "whisper-server-macos-${{ matrix.arch }}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.arch }}
+          path: whisper-server-macos-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  engine-release:
+    name: Publish macOS engine binaries
+    needs: engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: engine-assets
+          merge-multiple: true
+
+      - name: Publish engine assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=whisper-engine-b5907
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Whisper engine binaries (b5907)" \
+              --notes "Automatically built from whisper.cpp b5907 for the Transcriber app. Download-only engine assets; this is not the Transcriber release."
+          gh release upload "$tag" engine-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
+  windows:
+    name: Windows installer
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          choco install innosetup -y --no-progress
+
+      - name: Build installer
+        run: python packaging/build.py --arch x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS installer (${{ matrix.arch }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build disk image
+        run: python packaging/build.py --arch ${{ matrix.arch }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  linux:
+    name: Linux packages
+    needs: verify
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2
+          python -m pip install --upgrade pip pyinstaller
+
+      - name: Build AppImage and .deb
+        run: python packaging/build.py --arch x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Draft GitHub release
+    needs: [verify, engine-release, windows, macos, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd release
+          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 \
+            | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          ls -lh
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(python3 -c "import re;print(re.search(r'APP_VERSION\s*=\s*\"([^\"]+)\"', open('server/serve.py').read()).group(1))")
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "Transcriber $version" \
+            --notes-file RELEASE_NOTES.md

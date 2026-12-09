@@ -4,11 +4,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Use a locally bundled CMake if one was placed under backend/tools (no Homebrew needed).
+CMAKE_BIN="$ROOT/backend/tools/cmake-3.31.6-macos-universal/CMake.app/Contents/bin"
+[[ -d "$CMAKE_BIN" ]] && export PATH="$CMAKE_BIN:$PATH"
 BACKEND_DIR="$ROOT/backend"
 BIN_DIR="$BACKEND_DIR/bin"
 MODEL_DIR="$ROOT/models"
-MODEL="$MODEL_DIR/ggml-small.bin"
-MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin"
+MODEL="$MODEL_DIR/ggml-large-v3-turbo.bin"
+MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin"
 SRC_DIR="$BACKEND_DIR/whisper.cpp"
 
 OS="$(uname -s)"
@@ -98,7 +101,7 @@ fi
 # --- Model ------------------------------------------------------------------
 if [[ ! -f "$MODEL" ]]; then
   echo
-  echo "Downloading ggml-small.bin (~466 MB) ..."
+  echo "Downloading $(basename "$MODEL") (~1.6 GB) ..."
   curl -L -o "$MODEL" "$MODEL_URL"
 else
   echo "Model already present."
