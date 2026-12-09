@@ -92,6 +92,8 @@ Everything runs locally — the audio never leaves your machine.
 
 Uploaded recordings (and microphone recordings) get a playback bar above the transcript. The audio is saved locally as a 16 kHz mono WAV; computer-audio sessions remain ephemeral and have no playback.
 
+The WAV is kept in the browser's IndexedDB for this app alongside the transcript, so it survives app reloads. Click or drag the playback bar to skip to any point; click a paragraph's timestamp to jump straight there; edit the text freely because the saved audio is separate and both are stored together. Deleting the transcript also removes its audio. Exports (`.md`, `.txt`, `.docx`) contain text only.
+
 - Play/pause, click anywhere on the timeline, or drag the dot to scrub.
 - While dragging, a tooltip shows the timestamp under the dot, and the 30-second block around it is highlighted and scrolled into view.
 - During playback, the highlight trails the playhead (the last 30 seconds), so it never runs ahead of the audio.

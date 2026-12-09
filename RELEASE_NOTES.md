@@ -10,6 +10,20 @@ The window you see is just the interface. A small helper program on your compute
 
 Whisper is good, but not magic. Names, strong accents, background noise and people talking over each other may need a quick correction. All text is editable, and your original audio stays available for playback.
 
+## How recordings are stored, replayed and edited
+
+When you upload a recording or capture the microphone, Transcriber keeps a copy of the audio on your computer in the app's private browser storage. It is saved as a compact 16 kHz mono WAV next to the transcript, so it is still there the next time you open the app. The audio is never uploaded.
+
+Because the audio is stored, a playback bar appears above the transcript:
+
+- Click anywhere on the bar, or drag the dot, to **skip to any point** in the recording.
+- The paragraph being spoken is highlighted and scrolled into view, so you can read along.
+- Each paragraph's timestamp is clickable: press it to jump the audio to that moment.
+- Whisper's word timings are kept too, so the highlight follows individual words inside a long paragraph.
+- **Editing works independently of the audio.** Correcting a sentence or renaming a speaker changes only the text; the recording is untouched and both are saved together. Deleting a transcript also deletes its stored audio.
+
+Live "computer audio" sessions are deliberately not stored, so they have no playback bar. The `.md`, `.txt` and `.docx` exports contain the text only, not the audio. Because the audio and transcripts live in the app's browser storage, clearing that site's data or the browser profile will remove them; export important transcripts if you need a permanent copy.
+
 ## Will my computer run it?
 
 You do **not** need a gaming PC or a graphics card. A normal laptop from the last several years is enough.

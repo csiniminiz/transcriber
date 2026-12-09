@@ -86,6 +86,12 @@
       <p>Whisper is a free, open-source speech-recognition model. It has been trained on many hours of speech so it can turn sound into words. Transcriber listens to your recording, gives the audio to Whisper on your own computer, and shows the text.</p>
       <p>The page you see is just the interface. A small helper program on your computer connects the page to Whisper. Your audio is never uploaded. Whisper is good but not perfect: names, strong accents and people talking over each other may need a quick edit.</p>
     </details>
+    <details class="setup-help">
+      <summary>How are recordings stored and replayed?</summary>
+      <p>When you upload a file or record with the microphone, Transcriber keeps a copy of that audio in this browser's private storage for the app, on this computer. It is saved as a compact 16&nbsp;kHz mono WAV alongside the transcript, so it is still there when you reopen the app.</p>
+      <p>The playback bar above the transcript plays that saved audio. Click or drag on the bar to skip to any point. Whisper also saved when each paragraph and word was spoken, so the matching text highlights as the audio plays, and clicking a paragraph's timestamp jumps straight to that spot.</p>
+      <p>Editing the text does not change the audio: both are saved together. Deleting a transcript also deletes its stored audio. Live “computer audio” captures are deliberately not stored, so they have no playback. Exports contain the text, not the audio.</p>
+    </details>
     <div class="setup-progress" id="setupProgress" hidden>
       <div class="setup-bar"><div class="setup-fill" id="setupFill"></div></div>
       <p class="setup-stage" id="setupStage">Preparing…</p>
