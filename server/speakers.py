@@ -33,6 +33,10 @@ import time
 import zipfile
 
 SPEAKER_RELEASE_TAG = "speaker-engine-1"
+# Clustering threshold when the number of speakers is not given. Tested on
+# sherpa-onnx's four-speaker sample: 0.5 found 7 speakers, 0.7 found 4,
+# 0.9 found 3. Higher means fewer speakers.
+AUTO_THRESHOLD = 0.7
 HELPER_NAME = "speaker-helper.exe" if os.name == "nt" else "speaker-helper"
 
 SEGMENTATION_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/"
@@ -304,6 +308,8 @@ def diarize(wav_bytes, num_speakers=0, fast=False):
         ]
         if num_speakers and num_speakers > 0:
             command += ["--num-speakers", str(int(num_speakers))]
+        else:
+            command += ["--threshold", str(AUTO_THRESHOLD)]
         # Generous limit: CPU diarization is usually well under real time.
         timeout = max(600, int(seconds * 2) + 120)
         result = subprocess.run(command, capture_output=True, text=True,

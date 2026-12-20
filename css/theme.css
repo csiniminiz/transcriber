@@ -480,3 +480,10 @@ html[data-theme] .speaker-addon-bar span {
 html[data-theme] .speaker-addon-progress small { font-size: 11px; color: var(--t-ink-soft); }
 html[data-theme] .svc-state.addon { background: var(--t-lilac-wash); color: var(--t-grape); border: 1px solid var(--t-lilac); }
 html[data-theme] .speaker-remove { align-self: center; font-size: 11px; font-weight: normal; color: var(--t-ink-soft); }
+
+/* ---------------------------------------------------------------- playback highlight */
+/* Soft: the last few seconds of speech. Strong: the word being spoken. */
+::highlight(playback-window) { background-color: #ebffc4; color: #3a0a33; }
+::highlight(playback-word) { background-color: #ff2d95; color: #ffffff; }
+html[data-theme="dark"] ::highlight(playback-window) { background-color: rgba(198, 255, 94, 0.28); color: #ffffff; }
+html[data-theme="dark"] ::highlight(playback-word) { background-color: #ff4fa3; color: #ffffff; }

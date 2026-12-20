@@ -1,6 +1,20 @@
-# Transcriber 1.1.0
+# Transcriber 1.1.1
 
-**New here?** Follow the step-by-step guide on the [download page](https://csiniminiz.github.io/transcriber/). Mac: download the `.dmg`. Windows: download the `-setup.exe`.
+**New here?** Follow the step-by-step guide on the [download page](https://csiniminiz.github.io/transcriber/).
+
+## What's new in 1.1.1
+
+- **Speaker detection makes far fewer mistakes when you choose “Not sure”.** It used to find too many speakers (for example seven people in a four-person recording) and chop the text into many small pieces. It now finds the right number much more often.
+- **Clean paragraphs.** Each sentence goes to one speaker, so paragraphs only break where the speaker really changes, not in the middle of a sentence.
+- **Speakers are numbered in the order they first speak:** Speaker 1, 2, 3…, with no gaps.
+- **The playback highlight follows the voice.** While a recording plays, the word being spoken is highlighted in pink and the last few seconds in soft green, updated smoothly. It used to light up a whole half-minute block and lag slightly behind.
+- **Running speaker detection again starts fresh,** so old names such as “Speaker 7” no longer linger in the list.
+
+Tip: if you know how many people speak, choose the number under “How many speakers?”. That is still the most reliable setting.
+
+---
+
+# Transcriber 1.1.0
 
 ## What's new in 1.1.0
 

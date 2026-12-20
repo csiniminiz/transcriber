@@ -26,7 +26,7 @@ import webbrowser
 import zipfile
 from xml.sax.saxutils import escape
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 PORT = 8000
 OLLAMA = "http://127.0.0.1:11434"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root

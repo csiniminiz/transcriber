@@ -115,7 +115,7 @@ def main(argv=None):
     parser.add_argument("--embedding")
     parser.add_argument("--wav")
     parser.add_argument("--num-speakers", type=int, default=0)
-    parser.add_argument("--threshold", type=float, default=0.5)
+    parser.add_argument("--threshold", type=float, default=0.7)
     parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args(argv)
 

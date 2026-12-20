@@ -2432,6 +2432,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     playback.windowKey = null;
     if (window.CSS && CSS.highlights) {
       CSS.highlights.delete('playback-window');
+      CSS.highlights.delete('playback-word');
     }
     if (ui.segments) {
       Array.from(ui.segments.querySelectorAll('.seg.window-hit, .seg.window-near')).forEach(function (row) {
@@ -2449,26 +2450,57 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     ui.segments.scrollTo({ top: target, behavior: 'smooth' });
   }
 
-  /* During playback, highlight the last 30 seconds up to the playhead so the
-     highlight never runs ahead of the audio. While dragging/seeking, show the
-     30-second block around the target instead. New paragraphs retain hidden
-     timing marks from their original Whisper segments, so long paragraphs
-     still map the window to the right words. */
+  /* Karaoke-style following. The word being spoken gets a strong highlight
+     ("playback-word"); the last few seconds of speech get a soft one
+     ("playback-window") so the eye can find its place. While dragging or
+     seeking, the soft highlight covers a few seconds around the target.
+     Word timings come from Whisper; paragraphs without them (live
+     recordings) fall back to their timing marks, then to a proportional
+     estimate. */
+  const FOLLOW_BEHIND_MS = 3000;
+  const FOLLOW_AHEAD_MS = 120;
+  const SEEK_SPAN_MS = 2500;
+
+  function currentWordRange(seg, node, ms) {
+    if (!Array.isArray(seg.words) || !seg.words.length) return null;
+    let best = null;
+    seg.words.forEach(function (word) {
+      const start = Math.max(0, Number(word.ts) || 0);
+      if (start > ms + FOLLOW_AHEAD_MS) return;
+      let end = Number(word.end) || 0;
+      if (end <= start) end = start + 300;
+      // The latest word that has started; held for at most 1.5 s after it
+      // ends so the highlight does not vanish during short pauses.
+      if (ms - end > 1500) return;
+      if (!best || start >= best.start) best = { start: start, word: word };
+    });
+    if (!best) return null;
+    const length = node.length;
+    const from = Math.max(0, Math.min(length, Number(best.word.from) || 0));
+    const to = Math.max(from, Math.min(length, Number(best.word.to) || 0));
+    if (to <= from) return null;
+    const range = document.createRange();
+    range.setStart(node, from);
+    range.setEnd(node, to);
+    return range;
+  }
+
   function highlightPlaybackWindow(ms, mode, skipScroll) {
     const t = current();
     if (!t || !t.segments.length || editing || !ui.segments) { clearPlaybackWindow(); return; }
     const duration = playbackDuration() || 0;
     const trailing = mode === 'trailing';
     const raw = Math.max(0, Number(ms) || 0);
-    const cursorMs = trailing ? Math.floor(raw / 500) * 500 : Math.floor(raw / 30000) * 30000;
-    const windowStart = trailing ? Math.max(0, cursorMs - 30000) : cursorMs;
-    const windowEnd = trailing ? cursorMs : windowStart + 30000;
-    const windowKey = t.id + '|' + (trailing ? 't' : 'b') + '|' + windowStart + '|' + windowEnd;
+    const cursorMs = Math.floor(raw / 50) * 50;
+    const windowStart = trailing ? Math.max(0, cursorMs - FOLLOW_BEHIND_MS) : Math.max(0, cursorMs - SEEK_SPAN_MS / 2);
+    const windowEnd = trailing ? cursorMs + FOLLOW_AHEAD_MS : cursorMs + SEEK_SPAN_MS / 2;
+    const windowKey = t.id + '|' + (trailing ? 't' : 'b') + '|' + cursorMs;
     if (playback.windowKey === windowKey) return;
     clearPlaybackWindow();
     playback.windowKey = windowKey;
     const canHighlight = supportsPlaybackHighlight();
     const ranges = [];
+    let wordRange = null;
     let targetRect = null;
     const rows = ui.segments.querySelectorAll('.seg');
 
@@ -2496,6 +2528,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       if (!node || node.nodeType !== 3 || !node.length) return;
       const length = node.length;
       let before = ranges.length;
+      const wordHere = currentWordRange(seg, node, cursorMs);
+      if (wordHere) wordRange = wordHere;
 
       // Word timings from Whisper are the best signal when available.
       if (Array.isArray(seg.words) && seg.words.length) {
@@ -2513,6 +2547,13 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           ranges.push(range);
         });
       }
+
+      // When the paragraph has word timings but nobody is speaking inside
+      // the window (a pause), highlight nothing rather than guessing.
+      const wordsCoverText = Array.isArray(seg.words) && seg.words.length &&
+        seg.words.reduce(function (sum, w) { return sum + Math.max(0, (Number(w.to) || 0) - (Number(w.from) || 0)); }, 0) /
+          Math.max(1, length) > 0.6;
+      if (ranges.length === before && wordsCoverText) return;
 
       // Fall back to the original segment marks when there are no word timings.
       if (ranges.length === before && Array.isArray(seg.marks) && seg.marks.length) {
@@ -2566,9 +2607,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       const highlight = new Highlight();
       ranges.forEach(function (range) { highlight.add(range); });
       CSS.highlights.set('playback-window', highlight);
-      // While following playback, scroll to the newest part of the trailing
-      // window (near the playhead), not the oldest line in it.
-      const chosen = trailing ? ranges[ranges.length - 1] : ranges[0];
+      if (wordRange) CSS.highlights.set('playback-word', new Highlight(wordRange));
+      // Keep the spoken word (or the newest highlighted text) in view.
+      const chosen = wordRange || ranges[ranges.length - 1];
       const rect = chosen.getBoundingClientRect();
       if (rect && (rect.width || rect.height)) targetRect = rect;
     }
@@ -5255,6 +5296,46 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     return best && bestGap <= MAX_GAP ? best.speaker : null;
   }
 
+  // Detected turns jitter: tiny fragments and same-speaker turns broken by a
+  // breath would otherwise chop the transcript into many small paragraphs.
+  function cleanTurns(turns) {
+    const sorted = (turns || []).filter(function (turn) {
+      return turn && turn.end - turn.start >= 0.25;
+    }).map(function (turn) {
+      return { start: turn.start, end: turn.end, speaker: turn.speaker };
+    }).sort(function (a, b) { return a.start - b.start; });
+    const merged = [];
+    sorted.forEach(function (turn) {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.speaker === turn.speaker && turn.start - prev.end <= 1.0) {
+        prev.end = Math.max(prev.end, turn.end);
+      } else {
+        merged.push(turn);
+      }
+    });
+    return merged;
+  }
+
+  // The speaker who talks most during [a, b] seconds; nearest turn if none.
+  function speakerForSpan(turns, a, b) {
+    if (b <= a) return speakerAt(turns, a);
+    const totals = {};
+    let best = null;
+    let bestTime = 0;
+    for (let i = 0; i < turns.length; i++) {
+      const turn = turns[i];
+      if (turn.start >= b) break;
+      const overlap = Math.min(b, turn.end) - Math.max(a, turn.start);
+      if (overlap <= 0) continue;
+      totals[turn.speaker] = (totals[turn.speaker] || 0) + overlap;
+      if (totals[turn.speaker] > bestTime) {
+        bestTime = totals[turn.speaker];
+        best = turn.speaker;
+      }
+    }
+    return best || speakerAt(turns, (a + b) / 2);
+  }
+
   // Timed pieces of a paragraph: its words when Whisper gave word timings,
   // otherwise its original Whisper sentences, otherwise the whole paragraph.
   function speakerUnits(seg) {
@@ -5267,69 +5348,86 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         const ts = Number(item.ts);
         if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || !Number.isFinite(ts)) return null;
         const end = Number(item.end);
-        return { from: from, ts: ts, end: Number.isFinite(end) && end > ts ? end : ts };
+        return { from: from, to: to, ts: ts, end: Number.isFinite(end) && end > ts ? end : ts };
       }).filter(Boolean).sort(function (a, b) { return a.from - b.from; });
     };
     const words = pick(seg.words);
-    if (words.length) return words;
     const marks = pick(seg.marks);
+    const textLength = String(seg.text || '').length || 1;
+    const covered = words.reduce(function (sum, w) { return sum + (w.to - w.from); }, 0);
+    // A paragraph joined from a live recording (no word timings) and an
+    // uploaded file (word timings) only has words for part of its text;
+    // its sentence marks then describe the whole paragraph better.
+    if (words.length && (covered / textLength > 0.6 || marks.length <= 1)) return words;
     if (marks.length > 1) return marks;
-    return [{ from: 0, ts: segTs, end: segEnd }];
+    if (words.length) return words;
+    return [{ from: 0, to: String(seg.text || '').length, ts: segTs, end: segEnd }];
   }
 
-  // Split one paragraph wherever the detected speaker changes.
-  function diarizeSegment(seg, turns) {
+  // Group words into sentences: people almost always change at the end of a
+  // sentence, so each sentence gets one speaker (whoever talks most in it).
+  // A long pause or a very long unpunctuated stretch also ends a "sentence".
+  function speakerSentences(seg) {
+    const text = String(seg.text || '');
     const units = speakerUnits(seg);
-    let last = null;
-    units.forEach(function (unit) {
-      unit.speaker = speakerAt(turns, (unit.ts + unit.end) / 2000) || last;
-      if (unit.speaker) last = unit.speaker;
+    const sentences = [];
+    let current = null;
+    units.forEach(function (unit, index) {
+      if (!current) current = { first: index, from: unit.from, ts: unit.ts, end: unit.end, count: 0 };
+      current.end = Math.max(current.end, unit.end);
+      current.count++;
+      const piece = text.slice(unit.from, unit.to);
+      const next = units[index + 1];
+      const ends = /[.?!…]["'”’)\]]*$/.test(piece.trim()) ||
+        (next && next.ts - unit.end > 800) ||
+        current.count >= 40 ||
+        !next;
+      if (ends) {
+        sentences.push(current);
+        current = null;
+      }
     });
-    const firstKnown = units.filter(function (u) { return u.speaker; })[0];
-    if (!firstKnown) return [seg];
-    units.forEach(function (unit) { if (!unit.speaker) unit.speaker = firstKnown.speaker; });
+    return sentences;
+  }
 
-    const runsOf = function () {
-      const runs = [];
-      units.forEach(function (unit, index) {
-        const prev = runs[runs.length - 1];
-        if (prev && prev.speaker === unit.speaker) {
-          prev.last = index;
-          prev.end = unit.end;
-        } else {
-          runs.push({ speaker: unit.speaker, first: index, last: index, ts: unit.ts, end: unit.end });
-        }
-      });
-      return runs;
-    };
-    // Detection boundaries jitter by a fraction of a second; a one- or
-    // two-word blip between the same speaker is almost always noise.
-    let runs = runsOf();
-    for (let i = 0; i < runs.length; i++) {
-      const run = runs[i];
-      const count = run.last - run.first + 1;
-      const short = count <= 2 || run.end - run.ts < 700;
-      if (!short) continue;
-      const prev = runs[i - 1];
-      const next = runs[i + 1];
-      let into = null;
-      if (prev && next && prev.speaker === next.speaker) into = prev.speaker;
-      else if (!prev && next && count === 1) into = next.speaker;
-      else if (prev && !next && count === 1) into = prev.speaker;
-      if (into) {
-        for (let k = run.first; k <= run.last; k++) units[k].speaker = into;
+  // Split one paragraph wherever the speaker changes between sentences.
+  function diarizeSegment(seg, turns) {
+    const sentences = speakerSentences(seg);
+    if (!sentences.length) return [seg];
+    sentences.forEach(function (sentence) {
+      sentence.speaker = speakerForSpan(turns, sentence.ts / 1000, sentence.end / 1000);
+    });
+    const known = sentences.filter(function (x) { return x.speaker; })[0];
+    if (!known) return [seg];
+    let last = known.speaker;
+    sentences.forEach(function (sentence) {
+      if (!sentence.speaker) sentence.speaker = last;
+      last = sentence.speaker;
+    });
+    // A sub-second fragment between two sentences of the same speaker is
+    // detection noise (a cough, an "uh"), not a new speaker.
+    for (let i = 1; i < sentences.length - 1; i++) {
+      const s = sentences[i];
+      if (sentences[i - 1].speaker === sentences[i + 1].speaker &&
+          s.speaker !== sentences[i - 1].speaker &&
+          s.end - s.ts < 600 && s.count <= 2) {
+        s.speaker = sentences[i - 1].speaker;
       }
     }
-    runs = runsOf();
 
+    const runs = [];
+    sentences.forEach(function (sentence) {
+      const prev = runs[runs.length - 1];
+      if (prev && prev.speaker === sentence.speaker) return;
+      runs.push({ speaker: sentence.speaker, from: sentence.from });
+    });
     if (runs.length === 1) {
       return [Object.assign({}, seg, { speaker: runs[0].speaker })];
     }
     let remaining = Object.assign({}, seg, { speaker: runs[0].speaker });
     const tail = [];
     for (let i = runs.length - 1; i >= 1; i--) {
-      const cut = units[runs[i].first].from;
-      const split = splitSegmentRaw(remaining, cut, runs[i].speaker);
+      const split = splitSegmentRaw(remaining, runs[i].from, runs[i].speaker);
       if (split.after) tail.unshift(split.after);
       if (!split.before) { remaining = null; break; }
       remaining = split.before;
@@ -5339,25 +5437,29 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
 
   // Relabel (and split) paragraphs from `fromIndex` onwards using detected turns.
   function applyDiarization(t, turns, fromIndex) {
-    if (!t || !turns || !turns.length) return 0;
-    const sorted = turns.slice().sort(function (a, b) { return a.start - b.start; });
+    const cleaned = cleanTurns(turns);
+    if (!t || !cleaned.length) return 0;
     const start = Math.max(0, Number(fromIndex) || 0);
     const out = t.segments.slice(0, start);
     let changed = 0;
     t.segments.slice(start).forEach(function (seg) {
-      const parts = diarizeSegment(seg, sorted);
+      const parts = diarizeSegment(seg, cleaned);
       if (parts.length > 1 || parts[0].speaker !== seg.speaker) changed++;
       parts.forEach(function (part) { out.push(part); });
     });
     t.segments = out;
-    const names = [];
-    sorted.forEach(function (turn) { if (names.indexOf(turn.speaker) < 0) names.push(turn.speaker); });
-    addSpeakerNames(t, names);
+    // Only offer speaker names that actually ended up in the transcript.
+    const used = [];
+    out.slice(start).forEach(function (seg) {
+      if (used.indexOf(seg.speaker) < 0) used.push(seg.speaker);
+    });
+    used.sort(function (a, b) {
+      return (parseInt(a.replace(/\D+/g, ''), 10) || 0) - (parseInt(b.replace(/\D+/g, ''), 10) || 0);
+    });
+    addSpeakerNames(t, used);
     return changed;
   }
 
-  // Collapse consecutive same-speaker lines into one turn:
-  // [start–end] Speaker: everything they said until the other one speaks.
   function mergeSpeakerRuns(t, gapMs) {
     if (!t || !t.segments || !t.segments.length) return 0;
     const merged = [];
@@ -5469,9 +5571,21 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       const start = Number(item.start);
       const end = Number(item.end);
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
-      turns.push({ start: start, end: end, speaker: diarizeSpeakerName(item.speaker) });
+      turns.push({ start: start, end: end, raw: String(item.speaker == null ? '' : item.speaker) });
     });
     turns.sort(function (a, b) { return a.start - b.start; });
+    // Number speakers in the order they first talk (Speaker 1, 2, 3…), not
+    // by the detector's internal cluster numbers, which can skip (07, 09…).
+    const order = {};
+    let next = 1;
+    turns.forEach(function (turn) {
+      if (!(turn.raw in order)) {
+        const known = /^speaker[_\s-]*\d+$/i.test(turn.raw);
+        order[turn.raw] = known || !turn.raw ? 'Speaker ' + next++ : diarizeSpeakerName(turn.raw);
+      }
+      turn.speaker = order[turn.raw];
+      delete turn.raw;
+    });
 
     // Join consecutive turns from the same speaker, including short pauses.
     const merged = [];
@@ -5590,6 +5704,10 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       if (!target) return;
 
       pushUndo(target, 'detecting speakers');
+      // A full re-detection starts the speaker list afresh, so names from an
+      // earlier run that no longer appear (e.g. "Speaker 7") do not linger.
+      // Undo brings the old list back.
+      target.speakers = [];
       applyDiarization(target, turns, 0);
       mergeSpeakerRuns(target);
       ensureSpeakers(target);
@@ -5727,10 +5845,27 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         paintPlaybackTime(ui.playbackAudio.currentTime * 1000);
       }
     });
+    // timeupdate fires only about four times a second, which makes the
+    // highlight lag the voice; follow every animation frame while playing.
+    let followFrame = 0;
+    let followLast = 0;
+    const followTick = function (now) {
+      followFrame = 0;
+      if (!ui.playbackAudio || ui.playbackAudio.paused || ui.playbackAudio.ended) return;
+      if (now - followLast >= 60 && !playback.dragging) {
+        followLast = now;
+        const ms = ui.playbackAudio.currentTime * 1000;
+        paintPlaybackTime(ms);
+        highlightPlayback(ms, playback.follow, false);
+        highlightPlaybackWindow(ms, 'trailing');
+      }
+      followFrame = requestAnimationFrame(followTick);
+    };
     ui.playbackAudio.addEventListener('play', function () {
       playback.follow = true;
       highlightPlaybackWindow(ui.playbackAudio.currentTime * 1000, 'trailing');
       setPlaybackIcon(true);
+      if (!followFrame) followFrame = requestAnimationFrame(followTick);
     });
     ui.playbackAudio.addEventListener('pause', function () {
       playback.follow = false;
