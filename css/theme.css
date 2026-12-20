@@ -1,0 +1,482 @@
+/* ==========================================================================
+   Transcriber — unified theme
+   One palette, one type system and one set of shapes for light and dark.
+   Every colour below comes from the variables in the first two blocks, so
+   the two modes stay in step: change a token here, not in a component.
+
+   Palette   hot pink · grape · lilac, with lime as the sparkle accent.
+   Type      display  Times italic (titles, step headings)
+             pixel    Silkscreen (buttons, tabs, small labels)
+             body     Trebuchet MS (everything you read)
+   Shapes    panels 18px · cards 14px · controls 10px · pills 999px
+   Loaded last, after every older theme layer.
+   ========================================================================== */
+
+html[data-theme] {
+  --t-hot: #ff2d95;
+  --t-hot-deep: #c4007a;
+  --t-grape: #9b2fc0;
+  --t-plum: #5a0f66;
+  --t-lilac: #c79bff;
+  --t-lime: #c6ff5e;
+  --t-lime-deep: #4f7a00;
+
+  --t-ink: #4e0e45;
+  --t-ink-soft: #94487f;
+  --t-title: #d1007f;
+
+  --t-page: #f6d6ee;
+  --t-paper: #fffaf4;
+  --t-paper-2: #fff0f8;
+  --t-card: #ffffff;
+  --t-blush: #ffe1f1;
+  --t-lilac-wash: #f6edff;
+
+  --t-line: #ef8cc1;
+  --t-line-soft: #f8cfe5;
+  --t-ring: #d9f79a;
+  --t-gap: #ffffff;
+  --t-drop: rgba(196, 0, 122, 0.14);
+
+  --t-head: linear-gradient(135deg, #ff4fa3 0%, #b03ad0 100%);
+  --t-badge: linear-gradient(135deg, #ff5cae 0%, #b03ad0 100%);
+
+  --t-font-body: "Trebuchet MS", "Lucida Grande", Verdana, system-ui, sans-serif;
+  --t-font-display: "Times New Roman", Times, Georgia, serif;
+  --t-font-pixel: "Silkscreen", "Courier New", monospace;
+  --t-font-cute: "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", sans-serif;
+
+  --t-r-panel: 18px;
+  --t-r-card: 14px;
+  --t-r-ctl: 10px;
+}
+
+html[data-theme="dark"] {
+  --t-hot: #ff4fa3;
+  --t-hot-deep: #ff2d95;
+  --t-grape: #c46bff;
+  --t-plum: #2a0638;
+  --t-lilac: #d6b0ff;
+  --t-lime: #c6ff5e;
+  --t-lime-deep: #c6ff5e;
+
+  --t-ink: #ffe9f7;
+  --t-ink-soft: #dcb0e4;
+  --t-title: #ff8fd0;
+
+  --t-page: #14002a;
+  --t-paper: #22083a;
+  --t-paper-2: #1b052f;
+  --t-card: #2c0c47;
+  --t-blush: #4a1250;
+  --t-lilac-wash: #2a0f4a;
+
+  --t-line: #e24fa8;
+  --t-line-soft: #5c2a7a;
+  --t-ring: #7da83a;
+  --t-gap: #12002a;
+  --t-drop: rgba(255, 79, 163, 0.16);
+
+  --t-head: linear-gradient(135deg, #b0128a 0%, #6a1ca8 100%);
+  --t-badge: linear-gradient(135deg, #ff4fa3 0%, #9b2fc0 100%);
+}
+
+/* ---------------------------------------------------------------- base type */
+
+html[data-theme] body {
+  font-family: var(--t-font-body);
+  color: var(--t-ink);
+}
+html[data-theme] .horoscope-bar,
+html[data-theme] .retro-footer,
+html[data-theme] .retro-ticker { font-family: var(--t-font-cute); }
+
+/* ---------------------------------------------------------------- panels */
+
+html[data-theme] .panel {
+  background: var(--t-paper);
+  border: 3px solid var(--t-line);
+  border-radius: var(--t-r-panel);
+  box-shadow: 0 0 0 2px var(--t-gap), 0 0 0 5px var(--t-ring), 7px 7px 0 5px var(--t-drop);
+}
+
+html[data-theme] .side-head,
+html[data-theme] .ai-head {
+  background: var(--t-head);
+  color: #fff;
+}
+
+html[data-theme] .tlist {
+  background: var(--t-paper-2);
+  border: 2px solid var(--t-line-soft);
+  border-radius: var(--t-r-card);
+  box-shadow: none;
+}
+
+html[data-theme] .t-item {
+  background: var(--t-card);
+  border: 2px solid var(--t-line-soft);
+  border-radius: var(--t-r-ctl);
+  box-shadow: none;
+  color: var(--t-ink);
+}
+html[data-theme] .t-item .t-title { color: var(--t-ink); font-family: var(--t-font-body); font-weight: bold; }
+html[data-theme] .t-item .t-meta { color: var(--t-ink-soft); }
+html[data-theme] .t-item:hover {
+  border-color: var(--t-line);
+  background: var(--t-blush);
+}
+html[data-theme] .t-item.active {
+  background: linear-gradient(90deg, var(--t-grape) 0%, var(--t-plum) 100%);
+  border-color: var(--t-grape);
+  box-shadow: 0 3px 0 var(--t-drop);
+}
+html[data-theme] .t-item.active .t-title { color: #fff; }
+html[data-theme] .t-item.active .t-meta { color: #f6d6ff; }
+
+html[data-theme] .search-field {
+  background: var(--t-card);
+  border: 2px solid var(--t-line);
+  border-radius: 999px;
+}
+
+/* ---------------------------------------------------------------- workspace head */
+
+html[data-theme] .ws-head {
+  background: linear-gradient(180deg, var(--t-paper) 0%, var(--t-paper-2) 100%);
+  border-bottom: 2px dotted var(--t-line-soft);
+}
+html[data-theme] .title-input {
+  color: var(--t-title);
+  font-family: var(--t-font-display);
+  font-style: italic;
+  font-weight: bold;
+  text-shadow: 2px 2px 0 var(--t-blush);
+}
+html[data-theme] .ws-meta {
+  color: var(--t-ink-soft);
+  font-family: var(--t-font-pixel);
+  font-size: 9px;
+}
+
+html[data-theme] .ws-tab {
+  background: var(--t-paper);
+  border: 2px solid var(--t-line-soft);
+  border-radius: var(--t-r-ctl);
+  box-shadow: none;
+  color: var(--t-ink-soft);
+}
+html[data-theme] .ws-tab:hover { border-color: var(--t-line); color: var(--t-ink); }
+html[data-theme] .ws-tab.active {
+  background: var(--t-card);
+  border-color: var(--t-line);
+  box-shadow: inset 0 -3px 0 var(--t-hot), 3px 3px 0 var(--t-drop);
+  color: var(--t-ink);
+}
+html[data-theme] .ws-tab b { font-family: var(--t-font-pixel); color: inherit; }
+html[data-theme] .ws-tab-copy small { color: var(--t-ink-soft); }
+html[data-theme] .ws-tabs-label { color: var(--t-ink-soft); }
+
+/* ---------------------------------------------------------------- transcript */
+
+html[data-theme] .segments {
+  background: var(--t-paper-2);
+  border-radius: var(--t-r-card);
+}
+html[data-theme] .seg {
+  background: var(--t-card);
+  border: 2px solid var(--t-line-soft);
+  border-radius: var(--t-r-card);
+  box-shadow: none;
+  color: var(--t-ink);
+}
+html[data-theme] .seg:hover { border-color: var(--t-line); }
+html[data-theme] .seg .seg-text { color: var(--t-ink); font-family: var(--t-font-body); font-size: 14.5px; line-height: 1.6; }
+html[data-theme] .seg.playing,
+html[data-theme] .seg.window-near { border-color: var(--t-lime-deep); box-shadow: 0 0 0 2px var(--t-ring); }
+
+html[data-theme] .seg-speaker {
+  background: var(--t-blush);
+  border: 1px solid var(--t-line);
+  box-shadow: inset 3px 0 0 var(--t-hot);
+  color: var(--t-hot-deep);
+  font-family: var(--t-font-pixel);
+}
+html[data-theme="dark"] .seg-speaker { color: #ffd0ec; }
+html[data-theme] .seg-time,
+html[data-theme] .seg-meta { color: var(--t-ink-soft); }
+
+html[data-theme] .chip {
+  background: var(--t-card);
+  border: 2px solid var(--t-line);
+  box-shadow: 0 2px 0 var(--t-drop);
+  color: var(--t-ink);
+  font-family: var(--t-font-body);
+  font-weight: bold;
+}
+html[data-theme] .chip:hover { background: var(--t-blush); }
+html[data-theme] .chip.on {
+  background: var(--t-badge);
+  border-color: var(--t-hot-deep);
+  color: #fff;
+  box-shadow: 0 2px 0 var(--t-plum);
+}
+html[data-theme] .chip.add {
+  background: transparent;
+  border: 2px dashed var(--t-line);
+  color: var(--t-hot-deep);
+  box-shadow: none;
+}
+html[data-theme="dark"] .chip.add { color: var(--t-title); }
+
+html[data-theme] .add-input,
+html[data-theme] .ai-input,
+html[data-theme] .search-field input {
+  font-family: var(--t-font-body);
+  color: var(--t-ink);
+}
+html[data-theme] .add-input,
+html[data-theme] .ai-input {
+  background: var(--t-card);
+  border: 2px solid var(--t-line);
+  border-radius: 999px;
+}
+html[data-theme] .add-input:focus,
+html[data-theme] .ai-input:focus { outline: 3px solid var(--t-lime); outline-offset: 1px; }
+
+/* ---------------------------------------------------------------- buttons */
+
+/* One button family: the plum "game" frame for everything, the hot-pink
+   frame for the main action in each place. The old teal ("gold") variant
+   now matches the plum frame so download buttons sit with the rest. */
+html[data-theme] .btn.gold {
+  color: #fff1ff;
+  border-color: #ffc9f0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #5f136c 0%, #36063f 100%);
+  box-shadow:
+    inset 0 0 0 3px #a02ab8,
+    inset 0 0 0 4px #ffd9f5,
+    0 0 0 1px #6e0a64,
+    0 3px 0 #24002b,
+    0 5px 12px rgba(70, 0, 70, 0.22);
+  text-shadow: 0 1px 0 #2a0033;
+}
+html[data-theme] .btn.gold:hover {
+  color: #fff;
+  border-color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, #7a1a8c 0%, #4a0a58 100%);
+  box-shadow:
+    inset 0 0 0 3px #d400b8,
+    inset 0 0 0 4px #ffe0ff,
+    0 0 0 1px #ff6fd8,
+    0 3px 0 #24002b,
+    0 0 18px rgba(255, 79, 163, 0.55);
+}
+html[data-theme] .btn:focus-visible,
+html[data-theme] .source-btn:focus-visible,
+html[data-theme] .chip:focus-visible { outline: 3px solid var(--t-lime); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- step cards */
+
+html[data-theme] .step-card,
+html[data-theme] .step-speakers,
+html[data-theme] .step-export {
+  background: var(--t-paper);
+  border: 3px solid var(--t-line);
+  border-radius: var(--t-r-card);
+  box-shadow: 0 0 0 2px var(--t-gap), 5px 5px 0 2px var(--t-drop);
+}
+html[data-theme] .step-num,
+html[data-theme] .step-speakers .step-num,
+html[data-theme] .step-export .step-num,
+html[data-theme] .guide-steps li .step-num,
+html[data-theme] .welcome-steps li::before {
+  background: var(--t-badge);
+  border-color: var(--t-gap);
+  box-shadow: 0 2px 0 var(--t-plum);
+  color: #fff;
+}
+html[data-theme] .step-copy h3,
+html[data-theme] .step-speakers .step-copy h3,
+html[data-theme] .step-export .step-copy h3 {
+  color: var(--t-title);
+  font-family: var(--t-font-display);
+}
+html[data-theme] .step-copy p,
+html[data-theme] .step-tips,
+html[data-theme] .field-hint,
+html[data-theme] .engine-line,
+html[data-theme] .step-more-sum,
+html[data-theme] .source-copy small { color: var(--t-ink-soft); }
+html[data-theme] .step-tips li::marker { color: var(--t-hot); }
+html[data-theme] .step-tag { background: var(--t-lilac-wash); color: var(--t-grape); border: 1px solid var(--t-lilac); }
+html[data-theme] .rail-title { color: var(--t-ink-soft); }
+
+html[data-theme] .source-btn {
+  background: var(--t-card);
+  border: 2px solid var(--t-line-soft);
+  border-radius: var(--t-r-ctl);
+  color: var(--t-ink);
+}
+html[data-theme] .source-btn:hover:not(:disabled) { background: var(--t-blush); border-color: var(--t-hot); }
+html[data-theme] .source-copy b { color: var(--t-ink); font-family: var(--t-font-body); }
+html[data-theme] .source-mic .source-icon { background: linear-gradient(135deg, #ff7ab9, #ff2d95); }
+html[data-theme] .source-file .source-icon { background: linear-gradient(135deg, #c46bff, #8a1fb0); }
+html[data-theme] .source-sys .source-icon { background: linear-gradient(135deg, #e0b8ff, #a66bff); }
+html[data-theme] .source-btn.rec { border-color: #e0002a; background: var(--t-blush); }
+html[data-theme] .source-btn.rec .source-icon { background: #e0002a; }
+
+html[data-theme] .live-strip { background: var(--t-card); border-color: var(--t-line); }
+html[data-theme] .live-strip strong,
+html[data-theme] .field-label,
+html[data-theme] .check { color: var(--t-ink); }
+html[data-theme] .step-more { border-top-color: var(--t-line-soft); }
+html[data-theme] .step-more summary { color: var(--t-ink); }
+html[data-theme] .step-more summary:hover { color: var(--t-hot); }
+
+html[data-theme] .field select {
+  background: var(--t-card);
+  border: 2px solid var(--t-line);
+  border-radius: var(--t-r-ctl);
+  color: var(--t-ink);
+  font-family: var(--t-font-body);
+}
+html[data-theme] .check input { accent-color: var(--t-hot); }
+
+html[data-theme] .sub-card {
+  background: var(--t-lilac-wash);
+  border: 2px solid var(--t-line-soft);
+  border-radius: var(--t-r-ctl);
+}
+html[data-theme] .sub-head { color: var(--t-ink); }
+
+html[data-theme] .link-btn { color: var(--t-hot-deep); }
+html[data-theme="dark"] .link-btn { color: var(--t-title); }
+html[data-theme] .danger-link { color: #c0002a; }
+html[data-theme="dark"] .danger-link { color: #ff8fa3; }
+
+/* status pills share one shape everywhere */
+html[data-theme] .svc-state,
+html[data-theme] .backend-state { border-radius: 999px; }
+
+/* ---------------------------------------------------------------- welcome, guide, dialogs */
+
+html[data-theme] .welcome {
+  background: var(--t-card);
+  border: 3px dashed var(--t-line);
+  border-radius: var(--t-r-panel);
+  color: var(--t-ink);
+}
+html[data-theme] .welcome h2,
+html[data-theme] .guide-card h2 { color: var(--t-title); font-family: var(--t-font-display); }
+html[data-theme] .welcome-lede,
+html[data-theme] .welcome-steps span,
+html[data-theme] .welcome-foot,
+html[data-theme] .guide-lede,
+html[data-theme] .guide-foot { color: var(--t-ink-soft); }
+html[data-theme] .welcome-steps b { color: var(--t-ink); }
+html[data-theme] .welcome-steps li:nth-child(n)::before { background: var(--t-badge); }
+
+html[data-theme] .guide-card {
+  background: var(--t-paper);
+  border: 3px solid var(--t-line);
+  border-radius: var(--t-r-panel);
+  box-shadow: 0 0 0 3px var(--t-gap), 0 0 0 6px var(--t-ring), 10px 10px 0 6px var(--t-drop);
+  color: var(--t-ink);
+}
+html[data-theme] .guide-extra {
+  background: var(--t-lilac-wash);
+  border: 2px solid var(--t-lilac);
+}
+html[data-theme] .guide-extra-icon { color: var(--t-grape); }
+html[data-theme] .guide-close { background: var(--t-card); border-color: var(--t-line); color: var(--t-hot-deep); }
+
+/* ---------------------------------------------------------------- AI tab */
+
+html[data-theme] .ai-card {
+  background: var(--t-paper);
+  border: 3px solid var(--t-line);
+  border-radius: var(--t-r-panel);
+  box-shadow: 0 0 0 2px var(--t-gap), 7px 7px 0 2px var(--t-drop);
+  color: var(--t-ink);
+}
+html[data-theme] .ai-head .ai-title,
+html[data-theme] .ai-head .ai-sub { color: #fff; }
+html[data-theme] .ai-model-bar {
+  background: var(--t-paper-2);
+  border: 2px dashed var(--t-line-soft);
+  border-radius: var(--t-r-ctl);
+}
+html[data-theme] .ai-section-head h3,
+html[data-theme] .ai-label,
+html[data-theme] .ai-model-note { color: var(--t-ink); }
+html[data-theme] .ai-section-head p { color: var(--t-ink-soft); }
+
+html[data-theme] .ai-conn { border-radius: var(--t-r-ctl); color: var(--t-ink); }
+html[data-theme] .ai-conn-copy span { color: var(--t-ink-soft); }
+
+/* ---------------------------------------------------------------- bottom bars */
+
+html[data-theme] .horoscope-bar {
+  background: linear-gradient(90deg, var(--t-paper-2) 0%, var(--t-lilac-wash) 100%);
+  border-top: 2px solid var(--t-line);
+  border-bottom: 0;
+  color: var(--t-ink);
+}
+html[data-theme] .retro-footer {
+  background: var(--t-head);
+  border-top: 2px solid var(--t-line);
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- odds and ends */
+
+html[data-theme] .top-actions .theme-toggle { width: auto; min-width: 0; padding: 0 12px; }
+html[data-theme] .add-row {
+  background: var(--t-paper-2);
+  border-top: 2px dotted var(--t-line-soft);
+}
+html[data-theme] .transcript-main { background: transparent; }
+html[data-theme] .ws-view-ai .ai-output {
+  background: var(--t-card);
+  border: 2px solid var(--t-line);
+  border-radius: var(--t-r-card);
+  color: var(--t-ink);
+  font-family: var(--t-font-body);
+}
+html[data-theme] .ws-view-ai .ai-output.empty { color: var(--t-ink-soft); font-style: italic; }
+html[data-theme] .ai-results-head,
+html[data-theme] .ai-results-head .ai-context,
+html[data-theme] .ai-results-head .ai-used { color: var(--t-ink-soft); }
+
+/* ---------------------------------------------------------------- speaker add-on */
+
+html[data-theme] .speaker-addon,
+html[data-theme] .diarize-controls { display: flex; flex-direction: column; gap: 8px; }
+html[data-theme] .speaker-addon[hidden],
+html[data-theme] .diarize-controls[hidden] { display: none; }
+html[data-theme] .speaker-addon-text { margin: 0; font-size: 12px; line-height: 1.45; color: var(--t-ink); }
+html[data-theme] .speaker-addon .btn { width: 100%; justify-content: center; }
+html[data-theme] .speaker-addon-progress { display: flex; flex-direction: column; gap: 4px; }
+html[data-theme] .speaker-addon-progress[hidden] { display: none; }
+html[data-theme] .speaker-addon-bar {
+  height: 12px;
+  border: 2px solid var(--t-line);
+  border-radius: 999px;
+  background: var(--t-card);
+  overflow: hidden;
+}
+html[data-theme] .speaker-addon-bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--t-hot), var(--t-grape));
+  transition: width 0.4s ease;
+}
+html[data-theme] .speaker-addon-progress small { font-size: 11px; color: var(--t-ink-soft); }
+html[data-theme] .svc-state.addon { background: var(--t-lilac-wash); color: var(--t-grape); border: 1px solid var(--t-lilac); }
+html[data-theme] .speaker-remove { align-self: center; font-size: 11px; font-weight: normal; color: var(--t-ink-soft); }

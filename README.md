@@ -1,5 +1,27 @@
 # Transcriber
 
+<p align="center"><img src="docs/img/app-light.jpg" width="760" alt="Transcriber showing a labelled interview transcript"></p>
+
+## ⬇️ Download (no coding needed)
+
+**[Go to the download page →](https://csiniminiz.github.io/transcriber/)**
+
+It picks the right file for your computer and walks you through installing it, step by step. Or download directly from the [latest release](https://github.com/csiniminiz/transcriber/releases/latest):
+
+| Your computer | Download the file ending in |
+| --- | --- |
+| Mac | `macos-universal.dmg` |
+| Windows | `windows-x64-setup.exe` |
+| Linux | `.deb` (Ubuntu, Debian, Mint) or `.AppImage` |
+
+The first time you open it, your computer will warn that the app is from an unknown developer. That is expected: the app is free and not registered with Apple or Microsoft. **Mac:** click *Done*, then go to *System Settings → Privacy & Security → Open Anyway*. **Windows:** click *More info → Run anyway*. Transcriber then downloads its speech engine once (about 1.6 GB) and is ready.
+
+Everything below this line is reference material; you do not need it to use the app.
+
+---
+
+## About
+
 A self-contained, **browser-based speech-to-text tool** that runs entirely on your machine using [whisper.cpp](https://github.com/ggml-org/whisper.cpp). No cloud, no account, no data ever leaves your computer.
 
 - 🎙️ **Live transcription** — capture the microphone and get text as you speak.
@@ -7,23 +29,33 @@ A self-contained, **browser-based speech-to-text tool** that runs entirely on yo
 - 🖥️ **Computer audio** — stream audio from a shared tab and transcribe it ephemerally (nothing is stored).
 - 📁 **Transcribe recordings** — upload or drag and drop an existing audio/video file; it waits so you can choose language and speaker settings, then press **Start transcription**. A Cancel button stops a pending or running job.
 - 🔔 **Desktop notifications** — get notified when a transcription finishes.
-- 🌍 **Language selection** — pick the spoken language (or auto-detect) from the top bar.
-- 👥 **Speaker tags** — label who is talking. Rename a speaker from any pencil or by right-clicking a speaker chip; the new name is applied across the whole transcript.
+- 🌍 **Language selection** — pick the spoken language (or auto-detect) under **Audio settings** in step 1.
+- 👥 **Speaker tags** — label who is talking. Each transcript has its own speakers, so renaming “Speaker 1” to “Anna” in one interview leaves your other transcripts alone. Rename from the pencil next to any name.
 - ✨ **AI assistant** — summarize, extract action items, categorize, or ask questions, via a local [Ollama](https://ollama.com) model.
 - 🗣️ **Speaker diarization** — optional automatic "who spoke when" (via [pyannote.audio](https://github.com/pyannote/pyannote-audio)).
 - 📝 **Paragraph transcript** — consecutive same-speaker sections are merged into one cleaned paragraph, so a whole thought reads continuously without stray line breaks.
 - ↩️ **Undo** — the transcript toolbar can undo edits, speaker changes/renames, splits, deletions, line additions and transcription runs.
 - 💾 **Auto-saves locally** — transcripts are kept in your browser with a history list, plus copy / export `.md` / `.txt` / `.docx`. Playback audio is stored locally in IndexedDB (16 kHz mono WAV) and never uploaded.
 
-## Desktop app (v1.0.0)
+## Using it for the first time
+
+The **Transcript** tab is laid out as three numbered steps on the left, with the text on the right:
+
+1. **Add audio** — record with the microphone, upload a recording, or capture computer audio. Language, microphone and notification options are under **Audio settings**.
+2. **Speakers** (optional) — the highlighted name is used for new text; click a paragraph's name to change it; click inside a paragraph and then a name to split it where the speaker changes. **Automatic detection** (if the add-on is installed) labels who spoke when.
+3. **Review & export** — click text to correct it, copy, undo, or download as Word, Markdown or plain text.
+
+The **AI tools** tab holds everything that uses Ollama. It shows at the top whether Ollama is running and whether the chosen model is downloaded. The **How it works** button in the top bar explains the whole flow.
+
+## Desktop app
 
 Download the installer for your operating system from the GitHub Releases page:
 
 | Platform | File |
 | --- | --- |
-| Windows 10/11 (64-bit) | `Transcriber-1.0.0-windows-x64-setup.exe` |
-| macOS 11+ (Apple silicon or Intel) | `Transcriber-1.0.0-macos-universal.dmg` |
-| Linux (64-bit) | `Transcriber-1.0.0-linux-x64.AppImage` or `.deb` |
+| Windows 10/11 (64-bit) | `Transcriber-<version>-windows-x64-setup.exe` |
+| macOS 11+ (Apple silicon or Intel) | `Transcriber-<version>-macos-universal.dmg` |
+| Linux (64-bit) | `Transcriber-<version>-linux-x64.AppImage` or `.deb` |
 
 The installers do not contain Whisper. On first launch the app shows a setup screen with a checkbox that is already ticked: it downloads the official whisper.cpp engine and the `ggml-large-v3-turbo` speech model (about 1.6 GB) once. **Transcriber cannot work without Whisper**, so the install button stays disabled if the box is unticked.
 
@@ -31,7 +63,9 @@ The installers do not contain Whisper. On first launch the app shows a setup scr
 
 **How it works, in plain English:** Whisper is a free, open-source model trained on a large amount of speech so it can turn sound into words. Transcriber records audio or opens a file, passes it to Whisper running on your own computer, and displays the text. The browser page is only the interface; a small local helper connects it to Whisper. Nothing is uploaded, and the audio never leaves the machine.
 
-The optional AI assistant downloads Ollama plus `qwen2.5:7b` (about 6.5 GB) when you press its setup button. Core transcription does not need it. Speech diarization is not packaged in 1.0.0.
+The optional AI assistant downloads Ollama plus `qwen2.5:7b` (about 6.5 GB) when you press its setup button. Core transcription does not need it.
+
+**Automatic speaker detection** is a separate optional add-on: in step 2 (Speakers), **Add speaker detection** downloads about 100 MB once — a small helper program built from `server/speaker_helper.py` with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), plus the open pyannote segmentation 3.0 (MIT) and WeSpeaker CAM++ (Apache-2.0) models. No Hugging Face account is needed. **Remove the speaker add-on** deletes it again. The helpers are built and tested in CI by the Release workflow and published under the `speaker-engine-1` release; the app picks the one for the user's computer (Mac Apple silicon or Intel, Windows x64, Linux x64).
 
 
 ## Source-build requirements (developers)
@@ -155,7 +189,13 @@ Automatic "who spoke when" uses [pyannote.audio](https://github.com/pyannote/pya
    $env:HF_TOKEN="hf_..."
    python server/diarize.py
    ```
-5. Use **Auto-detect speakers** in the app.
+5. In the app, step 2 (**Speakers**) shows **ready** next to *Automatic detection*. Then either:
+   - tick **Detect speakers automatically when I upload a file**, or
+   - press **Detect speakers now** on a transcript that already has text and saved audio.
+
+   If you know how many people speak, choose it under **How many speakers?** — this is the single biggest accuracy improvement. **Quick** mode is several times faster but less precise.
+
+Detected speakers are matched to Whisper's word timings, so a paragraph is split exactly where the speaker changes. Detection can be undone with **Undo**.
 
 > Diarization runs best on a GPU; on CPU it works but is slow. The service listens on `http://127.0.0.1:8765`.
 
@@ -179,3 +219,16 @@ English-only variants (`ggml-small.en.bin`, etc.) are smaller/faster for English
 - The backend is **whisper.cpp**; GPU backends are Metal (macOS), CUDA (NVIDIA), and Vulkan (AMD/Intel), with CPU as a universal fallback.
 - Transcripts live in your browser's `localStorage` — clear your browser data to wipe them.
 - The Windows installer downloads prebuilt binaries from the whisper.cpp nightly builds; macOS/Linux build from source.
+
+
+## Publishing a new version (maintainers)
+
+No terminal needed:
+
+1. Update `APP_VERSION` in `server/serve.py` (for example `1.1.0` → `1.2.0`) and the top of `RELEASE_NOTES.md`. You can edit both on github.com with the pencil icon.
+2. Go to **Actions → Release → Run workflow → Run workflow** (on `main`).
+3. About 30 minutes later, a **draft** release with the Mac, Windows and Linux installers appears under **Releases**. Check it and press **Publish release**. The download page always offers the newest published release.
+
+(Pushing a tag such as `v1.2.0` that matches `APP_VERSION` does the same thing.)
+
+The download page lives in `docs/`. To turn it on once: **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/docs` → Save**. It appears at `https://csiniminiz.github.io/transcriber/` a minute later.

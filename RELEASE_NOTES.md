@@ -1,4 +1,19 @@
-# Transcriber 1.0.0
+# Transcriber 1.1.0
+
+**New here?** Follow the step-by-step guide on the [download page](https://csiniminiz.github.io/transcriber/). Mac: download the `.dmg`. Windows: download the `-setup.exe`.
+
+## What's new in 1.1.0
+
+- **Clearer layout.** The left side is now three numbered steps: *Add audio*, *Speakers*, *Review & export*. A **How it works** button explains everything, and empty transcripts show what to do next.
+- **A calmer, more consistent look** in both light and dark mode, still pink and sparkly.
+- **Speakers belong to each transcript.** Renaming "Speaker 1" in one interview no longer renames it everywhere.
+- **Automatic speaker detection, now built in as an optional add-on.** In step 2 (Speakers), press **Add speaker detection**: a one-time download of about 100 MB, no account needed, then it works offline. Say how many people speak, press **Detect speakers now**, and each paragraph is labelled and split word by word where the speaker changes. **Undo** restores the old labels.
+- **The AI tools tab** tells you whether Ollama is ready, and long transcripts are read in full instead of being silently cut.
+- **Fixes:** a second microphone recording now continues the timeline; "[BLANK_AUDIO]" no longer appears in text; long uploads are split at quiet moments instead of mid-word; opening the app a second time brings the window back instead of doing nothing.
+
+---
+
+## About Transcriber
 
 Transcriber turns recordings into editable text on your own computer. No account, no cloud, no audio ever leaves your machine.
 
@@ -44,10 +59,10 @@ You do **not** need a gaming PC or a graphics card. A normal laptop from the las
 
 | Your computer | Download |
 | --- | --- |
-| Windows 10 or 11 (most PCs) | `Transcriber-1.0.0-windows-x64-setup.exe` |
-| Apple Mac (Apple silicon or Intel) | `Transcriber-1.0.0-macos-universal.dmg` |
-| Linux (most distributions) | `Transcriber-1.0.0-linux-x64.AppImage` |
-| Debian / Ubuntu, if you prefer a normal package | `Transcriber-1.0.0-linux-x64.deb` |
+| Windows 10 or 11 (most PCs) | `Transcriber-1.1.0-windows-x64-setup.exe` |
+| Apple Mac (Apple silicon or Intel) | `Transcriber-1.1.0-macos-universal.dmg` |
+| Linux (most distributions) | `Transcriber-1.1.0-linux-x64.AppImage` |
+| Debian / Ubuntu, if you prefer a normal package | `Transcriber-1.1.0-linux-x64.deb` |
 
 The installers are small because the speech engine is downloaded the first time you open the app (see below).
 
@@ -65,9 +80,7 @@ The app installs for the current user, so no administrator password is needed.
 1. Download the `.dmg`. One file works on both Apple silicon and Intel Macs.
 2. Open the `.dmg` and drag **Transcriber** into the **Applications** folder.
 3. Open Applications and double-click Transcriber.
-4. macOS will warn that the app is from an unidentified developer because this release is not notarized. Do one of these:
-   - Right-click (or Control-click) **Transcriber** and choose **Open**, then **Open** again; or
-   - Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+4. macOS will say it “could not verify” Transcriber, because this free release is not registered with Apple. Click **Done** (not “Move to Bin”). Then open **System Settings → Privacy & Security**, scroll down to the message about Transcriber, click **Open Anyway** and enter your password. You only do this once. (On macOS 14 and older, right-clicking the app and choosing **Open** also works.)
 5. macOS 11 or newer is required.
 
 You can remove the app later by dragging it from Applications to the Trash.
@@ -78,12 +91,12 @@ You can remove the app later by dragging it from Applications to the Trash.
 
 1. Download the `.AppImage` file.
 2. Make it executable: right-click the file → **Properties → Permissions → Allow executing as a program**.
-3. Double-click it. If your desktop refuses to launch it, open a terminal once and run `chmod +x Transcriber-1.0.0-linux-x64.AppImage`, then double-click again.
+3. Double-click it. If your desktop refuses to launch it, open a terminal once and run `chmod +x Transcriber-1.1.0-linux-x64.AppImage`, then double-click again.
 
 **.deb package**
 
 1. Download the `.deb`.
-2. Double-click it and install with your software centre, or run `sudo apt install ./Transcriber-1.0.0-linux-x64.deb`.
+2. Double-click it and install with your software centre, or run `sudo apt install ./Transcriber-1.1.0-linux-x64.deb`.
 
 ## First launch: Whisper setup (required)
 
@@ -104,11 +117,11 @@ This happens **once**. After that, the app works offline. If you untick the box 
 
 The **AI** tab can summarise a transcript, extract action items and answer questions. It runs on your computer through [Ollama](https://ollama.com) and needs the `qwen2.5:7b` model. The AI tab shows a one-click setup button when the runtime is missing; the download is large (several GB), so it is optional and can be skipped.
 
-On Linux the automatic AI setup is not included in 1.0.0; the AI tab explains this. Core transcription works on all three platforms.
+On Linux the automatic AI setup is not included in 1.1.0; the AI tab explains this. Core transcription works on all three platforms.
 
 ## Speaker separation
 
-Automatic speaker diarization is not included in 1.0.0. It needs a gated Hugging Face model and a personal access token, which cannot be set up without a terminal. The existing manual tools for splitting and renaming speakers are included, and a bundled diarizer is planned for a future release.
+Automatic speaker diarization is not included in 1.1.0. It needs a gated Hugging Face model and a personal access token, which cannot be set up without a terminal. The existing manual tools for splitting and renaming speakers are included, and a bundled diarizer is planned for a future release.
 
 ## Privacy
 

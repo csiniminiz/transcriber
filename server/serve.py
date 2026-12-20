@@ -26,7 +26,7 @@ import webbrowser
 import zipfile
 from xml.sax.saxutils import escape
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 PORT = 8000
 OLLAMA = "http://127.0.0.1:11434"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root
@@ -77,6 +77,11 @@ ENGINE_DIR = os.path.join(DATA_DIR, "engine") if PACKAGED else os.path.join(ROOT
 MODEL_DIR = os.path.join(DATA_DIR, "models") if PACKAGED else os.path.join(ROOT, "models")
 WHISPER_BIN = os.path.join(ENGINE_DIR, "whisper-server.exe" if os.name == "nt" else "whisper-server")
 WHISPER_MODEL = os.path.join(MODEL_DIR, MODEL_NAME)
+
+try:
+    from server import speakers  # packaged app / python -m server.serve
+except ImportError:  # python server/serve.py
+    import speakers
 
 AI_MODEL = "qwen2.5:7b"
 OLLAMA_URL = "http://127.0.0.1:11434"
@@ -161,6 +166,12 @@ def _download(url, destination, progress):
                 progress(downloaded, total)
         if total and downloaded < total:
             raise IOError("Incomplete download (%d of %d bytes)" % (downloaded, total))
+
+
+def _configure_speakers():
+    speakers.configure(
+        DATA_DIR if PACKAGED else os.path.join(ROOT, "backend"),
+        PACKAGED, RELEASE_REPO, _download, ROOT)
 
 
 def _engine_url():
@@ -544,6 +555,35 @@ def _serve_ai_status(handler):
     handler.end_headers()
     handler.wfile.write(data)
 
+def _send_json(handler, payload, status=200):
+    data = json.dumps(payload).encode()
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+def _serve_speakers_diarize(handler):
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(handler.path).query)
+    try:
+        num = int((query.get("num_speakers") or ["0"])[0])
+    except ValueError:
+        num = 0
+    fast = (query.get("mode") or ["accurate"])[0] == "fast"
+    length = int(handler.headers.get("Content-Length") or 0)
+    if length <= 44:
+        _send_json(handler, {"error": "No audio was sent."}, 400)
+        return
+    body = handler.rfile.read(length)
+    try:
+        turns = speakers.diarize(body, num_speakers=num, fast=fast)
+    except Exception as error:
+        _send_json(handler, {"error": str(error)}, 500)
+        return
+    _send_json(handler, {"segments": turns})
+
+
 def _serve_status(handler):
     data = json.dumps(setup_status()).encode()
     handler.send_response(200)
@@ -570,7 +610,8 @@ def proxy_ollama(handler):
         handler.wfile.write(data)
 
     try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        # Long transcripts on a CPU-only laptop can take well over five minutes.
+        with urllib.request.urlopen(req, timeout=1800) as resp:
             _write(resp.status, resp.read(),
                    resp.headers.get("Content-Type", "application/json"))
     except urllib.error.HTTPError as e:
@@ -688,7 +729,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass  # keep the console quiet
 
     def do_GET(self):
-        if self.path == "/setup/status":
+        if self.path == "/speakers/status":
+            _send_json(self, speakers.status())
+        elif self.path == "/speakers/health":
+            _send_json(self, {"ready": speakers.ready()}, 200 if speakers.ready() else 503)
+        elif self.path == "/setup/status":
             _serve_status(self)
         elif self.path == "/ai/status":
             _serve_ai_status(self)
@@ -720,7 +765,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        if self.path == "/setup/install":
+        if self.path.startswith("/speakers/diarize"):
+            _serve_speakers_diarize(self)
+        elif self.path == "/speakers/install":
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except Exception:
+                payload = {}
+            if not payload.get("accept"):
+                _send_json(self, {"error": "Accept the download to continue"}, 400)
+                return
+            speakers.install()
+            _send_json(self, speakers.status())
+        elif self.path == "/speakers/remove":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length:
+                self.rfile.read(length)
+            speakers.remove()
+            _send_json(self, speakers.status())
+        elif self.path == "/setup/install":
             length = int(self.headers.get("Content-Length") or 0)
             try:
                 payload = json.loads(self.rfile.read(length) or b"{}")
@@ -760,7 +824,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_POST()
 
 
+def _already_running():
+    """True when a Transcriber helper is already answering on PORT."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/setup/status" % PORT, timeout=1.5) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+_configure_speakers()
+
+
 def main():
+    # Opening the app a second time (for example after closing the browser
+    # tab) must not fail silently because the first copy still holds the
+    # port: just show the running copy again.
+    if PACKAGED and _already_running():
+        webbrowser.open("http://127.0.0.1:%d" % PORT)
+        return
     if PACKAGED:
         threading.Thread(target=_whisper_supervisor, daemon=True).start()
         threading.Thread(target=_ai_supervisor, daemon=True).start()

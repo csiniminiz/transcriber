@@ -14,8 +14,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   const AUDIO_DB_NAME = 'transcriber.audio';
   const AUDIO_STORE = 'audio';
   const DEFAULT_SPEAKERS = ['Speaker 1', 'Speaker 2'];
+  const SPEAKER_COUNTS = ['auto', '1', '2', '3', '4', '5', '6'];
   const AI_DEFAULT_MODEL = 'qwen2.5:7b';
-  const AI_DOWN_MESSAGE = 'Ollama is not running — start it (ollama serve) and pull a model';
+  const AI_DOWN_MESSAGE = 'Ollama is not running. Open the Ollama app (or run “ollama serve”) and try again.';
   // Whisper's supported languages (code:name). "auto" lets the backend detect.
   const LANGUAGES = ('en:English,zh:Chinese,de:German,es:Spanish,ru:Russian,ko:Korean,' +
     'fr:French,ja:Japanese,pt:Portuguese,tr:Turkish,pl:Polish,ca:Catalan,nl:Dutch,' +
@@ -118,7 +119,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   const THEMATIC_MERGE_SYSTEM = 'You are a qualitative research assistant tidying an inductive codebook. ' +
     'Return JSON only, with no markdown. Merge only codes that clearly mean the same thing. ' +
     'Never invent code labels.';
-  const DIARIZE_DOWN_MESSAGE = 'Diarization service not running — start server/diarize.py';
+  const DIARIZE_DOWN_MESSAGE = 'The speaker-detection add-on is not running. Start it with ' +
+    'installer/run-diarize.sh (see “Speaker diarization” in the README).';
 
   // ---------------------------------------------------------------- utility layer
   function el(tag, attrs, children) {
@@ -250,10 +252,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     return {
       transcripts: [{
         id: id, title: 'Untitled', created: now, updated: now, segments: [],
+        speakers: DEFAULT_SPEAKERS.slice(), activeSpeaker: DEFAULT_SPEAKERS[0],
         audioDurationMs: 0, audioName: '', audioUpdated: 0
       }],
-      speakers: DEFAULT_SPEAKERS.slice(),
-      activeSpeaker: DEFAULT_SPEAKERS[0],
       selectedId: id,
       aiModel: AI_DEFAULT_MODEL,
       aiScope: 'current',
@@ -263,6 +264,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       language: DEFAULT_LANGUAGE,
       autoSpeakers: false,
       fastSpeakers: false,
+      speakerCount: 'auto',
+      guideSeen: false,
       inputDevice: '',
       notifyDone: true,
       notifyTouched: false,
@@ -275,6 +278,10 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     const out = seedState();
     if (!raw || typeof raw !== 'object') return out;
 
+    // Older versions kept one speaker list for every transcript. Each
+    // transcript now has its own list; the old global list seeds it only
+    // with names that transcript actually uses (see ensureSpeakers).
+    const legacySpeakers = [];
     if (Array.isArray(raw.transcripts)) {
       const transcripts = raw.transcripts.map(function (t) {
         if (!t || typeof t !== 'object') return null;
@@ -340,19 +347,18 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           audioDurationMs: Number.isFinite(audioDuration) && audioDuration > 0
             ? Math.round(audioDuration) : 0,
           audioName: typeof t.audioName === 'string' ? t.audioName : '',
-          audioUpdated: Number(t.audioUpdated) || 0
+          audioUpdated: Number(t.audioUpdated) || 0,
+          speakers: Array.isArray(t.speakers) ? t.speakers.slice() : legacySpeakers,
+          activeSpeaker: typeof t.activeSpeaker === 'string' ? t.activeSpeaker
+            : (typeof raw.activeSpeaker === 'string' ? raw.activeSpeaker : '')
         };
-        mergeSpeakerRuns(transcript, 4000);
+        mergeSpeakerRuns(transcript);
+        ensureSpeakers(transcript);
         return transcript;
       }).filter(Boolean);
       out.transcripts = transcripts;
     }
 
-    const speakers = Array.isArray(raw.speakers) ? raw.speakers
-      .filter(function (s) { return typeof s === 'string' && s.trim(); })
-      .map(function (s) { return s.trim(); }) : [];
-    out.speakers = speakers.length ? Array.from(new Set(speakers)) : DEFAULT_SPEAKERS.slice();
-    out.activeSpeaker = out.speakers.indexOf(raw.activeSpeaker) >= 0 ? raw.activeSpeaker : out.speakers[0];
     out.selectedId = out.transcripts.some(function (t) { return t.id === raw.selectedId; })
       ? raw.selectedId
       : (out.transcripts[0] ? out.transcripts[0].id : null);
@@ -373,6 +379,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       : (raw.language === 'auto' ? 'auto' : DEFAULT_LANGUAGE);
     out.autoSpeakers = raw.autoSpeakers === true;
     out.fastSpeakers = raw.fastSpeakers === true;
+    out.speakerCount = SPEAKER_COUNTS.indexOf(String(raw.speakerCount)) >= 0
+      ? String(raw.speakerCount) : 'auto';
+    out.guideSeen = raw.guideSeen === true;
     out.inputDevice = typeof raw.inputDevice === 'string' ? raw.inputDevice : '';
     out.notifyTouched = raw.notifyTouched === true;
     out.notifyDone = out.notifyTouched ? raw.notifyDone === true : true;
@@ -411,6 +420,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   let aiBusy = false;
   let aiReply = '';
   let aiDownloadName = '';
+  let aiReplyFor = null;
+  let ollamaOnline = null;
   let aiRun = null;
   let aiProgressTimer = null;
   let aiAbortController = null;
@@ -428,6 +439,16 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   };
   let audioDbPromise = null;
   let diarizeBusy = false;
+  let diarizeStarted = 0;
+  let diarizeOnline = null;
+  let appPackaged = false;
+  // Speaker detection can come from the built-in add-on (/speakers/*, the
+  // desktop app's one-click download) or from the separate pyannote service
+  // on DIARIZE_URL that technical users start themselves.
+  let speakerAddon = null;
+  let diarizeSource = null;
+  let speakerAddonPoll = null;
+  let packagedHelpShown = false;
   let inputDeviceLabels = false;
 
   function current() {
@@ -443,6 +464,52 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       if (state.transcripts[i].id === id) return state.transcripts[i];
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------- speakers (per transcript)
+  // Every transcript keeps its own speaker list and its own "active" speaker,
+  // so renaming "Speaker 1" in one interview never touches another one.
+  function ensureSpeakers(t) {
+    if (!t) return DEFAULT_SPEAKERS.slice();
+    const list = [];
+    const addName = function (name) {
+      const clean = String(name == null ? '' : name).trim();
+      if (clean && list.indexOf(clean) < 0) list.push(clean);
+    };
+    (Array.isArray(t.speakers) ? t.speakers : []).forEach(addName);
+    (t.segments || []).forEach(function (seg) { addName(seg.speaker); });
+    for (let i = 0; list.length < 2 && i < DEFAULT_SPEAKERS.length; i++) addName(DEFAULT_SPEAKERS[i]);
+    t.speakers = list;
+    if (list.indexOf(t.activeSpeaker) < 0) t.activeSpeaker = list[0];
+    return list;
+  }
+
+  function speakerList(t) {
+    t = t || current();
+    return t ? ensureSpeakers(t) : DEFAULT_SPEAKERS.slice();
+  }
+
+  function activeSpeaker(t) {
+    t = t || current();
+    if (!t) return DEFAULT_SPEAKERS[0];
+    ensureSpeakers(t);
+    return t.activeSpeaker;
+  }
+
+  function setActiveSpeaker(name, t) {
+    t = t || current();
+    if (!t || !name) return;
+    ensureSpeakers(t);
+    if (t.speakers.indexOf(name) < 0) t.speakers.push(name);
+    t.activeSpeaker = name;
+  }
+
+  function addSpeakerNames(t, names) {
+    if (!t) return;
+    ensureSpeakers(t);
+    (names || []).forEach(function (name) {
+      if (name && t.speakers.indexOf(name) < 0) t.speakers.push(name);
+    });
   }
 
   const save = debounce(saveNow, 250);
@@ -487,7 +554,35 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     interim: document.getElementById('interim'),
     fileBtn: document.getElementById('fileBtn'),
     autoSpeakers: document.getElementById('autoSpeakers'),
-    fastSpeakers: document.getElementById('fastSpeakers'),
+    speakerMode: document.getElementById('speakerMode'),
+    speakerCount: document.getElementById('speakerCount'),
+    micLabel: document.getElementById('micLabel'),
+    micHint: document.getElementById('micHint'),
+    sysLabel: document.getElementById('sysLabel'),
+    liveStrip: document.getElementById('liveStrip'),
+    backendHelp: document.getElementById('backendHelp'),
+    audioSettingsSum: document.getElementById('audioSettingsSum'),
+    diarizeState: document.getElementById('diarizeState'),
+    diarizeHelp: document.getElementById('diarizeHelp'),
+    diarizeHelpText: document.getElementById('diarizeHelpText'),
+    speakerAddon: document.getElementById('speakerAddon'),
+    speakerAddonText: document.getElementById('speakerAddonText'),
+    speakerAddonProgress: document.getElementById('speakerAddonProgress'),
+    speakerAddonFill: document.getElementById('speakerAddonFill'),
+    speakerAddonDetail: document.getElementById('speakerAddonDetail'),
+    speakerAddonError: document.getElementById('speakerAddonError'),
+    speakerAddonBtn: document.getElementById('speakerAddonBtn'),
+    speakerRemoveBtn: document.getElementById('speakerRemoveBtn'),
+    diarizeControls: document.getElementById('diarizeControls'),
+    diarizeRecheck: document.getElementById('diarizeRecheck'),
+    helpBtn: document.getElementById('helpBtn'),
+    guideModal: document.getElementById('guideModal'),
+    guideClose: document.getElementById('guideClose'),
+    guideOk: document.getElementById('guideOk'),
+    aiConn: document.getElementById('aiConn'),
+    aiConnTitle: document.getElementById('aiConnTitle'),
+    aiConnText: document.getElementById('aiConnText'),
+    aiConnCheck: document.getElementById('aiConnCheck'),
     inputDevice: document.getElementById('inputDevice'),
     notifyDone: document.getElementById('notifyDone'),
     zodiacSign: document.getElementById('zodiacSign'),
@@ -657,20 +752,21 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       };
 
       const cancelBtn = el('button.btn', { type: 'button', text: 'Cancel' });
-      const addBtn = el('button.btn', { type: 'button', text: 'Add to current' });
-      const newBtn = el('button.btn.primary', { type: 'button', text: 'Start new' });
+      const addBtn = el('button.btn', { type: 'button', text: 'Add to this transcript' });
+      const newBtn = el('button.btn.primary', { type: 'button', text: 'New transcript' });
       cancelBtn.addEventListener('click', function () { close(null); });
       addBtn.addEventListener('click', function () { close('add'); });
       newBtn.addEventListener('click', function () { close('new'); });
 
       const box = el('div.modal', { role: 'dialog', 'aria-modal': 'true' }, [
-        el('h2', { text: 'Add recording' }),
+        el('h2', { text: 'Where should this recording go?' }),
         el('p', {
-          text: '“' + (fileName || 'This file') + '” — do you want to start a new ' +
-            'transcript or add it to the current one?'
+          text: '“' + (fileName || 'This file') + '”: start a new transcript, or continue the one ' +
+            'that is open?'
         }),
         el('p.modal-note', {
-          text: 'Starting a new transcript resets speakers, speaker detection and language to Auto-detect.'
+          text: 'Adding continues after the open transcript’s existing audio, so timestamps keep running. ' +
+            'You can check the language and speaker settings before transcription starts.'
         }),
         el('div.modal-actions', {}, [cancelBtn, addBtn, newBtn])
       ]);
@@ -723,8 +819,10 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   function applyTheme(theme) {
     const dark = theme === 'dark';
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    if (ui.themeIcon) ui.themeIcon.textContent = dark ? '☾' : '☀';
-    if (ui.themeLabel) ui.themeLabel.textContent = dark ? 'Dark' : 'Light';
+    // The button names the mode it switches *to*, like a light switch label.
+    if (ui.themeIcon) ui.themeIcon.textContent = dark ? '☀' : '☾';
+    if (ui.themeLabel) ui.themeLabel.textContent = dark ? 'Light mode' : 'Dark mode';
+    if (ui.themeBtn) ui.themeBtn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
     if (ui.themeBtn) {
       const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
       ui.themeBtn.title = label;
@@ -750,6 +848,14 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     if (!ui.backend) return;
     ui.backend.textContent = backendOnline === null ? 'checking…' : backendOnline ? 'connected' : 'offline';
     ui.backend.className = 'backend-state ' + (backendOnline === null ? 'checking' : backendOnline ? 'ok' : 'bad');
+    if (ui.backendHelp) {
+      ui.backendHelp.hidden = backendOnline !== false;
+      if (appPackaged && !ui.backendHelp.dataset.packaged) {
+        ui.backendHelp.dataset.packaged = '1';
+        ui.backendHelp.textContent = 'The speech engine is not responding, so nothing can be transcribed yet. ' +
+          'Quit Transcriber completely and open it again. If this keeps happening, restart the computer.';
+      }
+    }
   }
 
   function setInterim(text) {
@@ -758,22 +864,38 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   }
 
   function clockText() {
-    if (live.recording) return fmtClock(liveElapsed());
+    if (live.recording) return fmtClock(liveTimelineMs());
     const t = current();
     const segs = t ? t.segments : [];
     return fmtClock(segs.length ? segs[segs.length - 1].ts : 0);
   }
 
   function paintLive() {
+    const micLive = live.recording && live.source !== 'system';
+    const sysLive = live.recording && live.source === 'system';
     if (ui.micBtn) {
-      ui.micBtn.classList.toggle('rec', live.recording);
-      ui.micBtn.classList.toggle('paused', live.recording && live.paused);
+      ui.micBtn.classList.toggle('rec', micLive);
+      ui.micBtn.classList.toggle('paused', micLive && live.paused);
       const use = ui.micBtn.querySelector('use');
-      if (use) use.setAttribute('href', live.recording ? '#i-mic-off' : '#i-mic');
-      const title = live.recording ? 'Stop recording' : 'Start recording';
+      if (use) use.setAttribute('href', micLive ? '#i-mic-off' : '#i-mic');
+      const title = micLive ? 'Stop recording and save the audio' : 'Start recording with the microphone';
       ui.micBtn.title = title;
       ui.micBtn.setAttribute('aria-label', title);
+      ui.micBtn.disabled = sysLive || fileBusy;
     }
+    if (ui.micLabel) ui.micLabel.textContent = micLive ? 'Stop recording' : 'Record with microphone';
+    if (ui.micHint) {
+      ui.micHint.textContent = micLive
+        ? 'The audio is saved for playback when you stop'
+        : 'Text appears while you speak';
+    }
+    if (ui.sysBtn) {
+      ui.sysBtn.classList.toggle('rec', sysLive);
+      ui.sysBtn.disabled = micLive || fileBusy;
+    }
+    if (ui.sysLabel) ui.sysLabel.textContent = sysLive ? 'Stop computer audio' : 'Computer audio';
+    if (ui.fileBtn) ui.fileBtn.disabled = live.recording || fileBusy;
+    if (ui.liveStrip) ui.liveStrip.hidden = !live.recording;
     if (ui.recDot) {
       ui.recDot.classList.toggle('on', live.recording);
       ui.recDot.classList.toggle('paused', !!live.paused);
@@ -785,14 +907,6 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           ? 'Paused'
           : (live.source === 'system' ? 'Listening to computer…' : 'Listening…');
     }
-    if (ui.sysBtn) {
-      const label = ui.sysBtn.querySelector('span');
-      if (label) {
-        label.textContent = live.recording && live.source === 'system'
-          ? 'Stop computer audio'
-          : 'Computer audio';
-      }
-    }
     if (ui.clock) ui.clock.textContent = clockText();
     if (ui.pauseBtn) {
       ui.pauseBtn.disabled = !live.recording;
@@ -802,6 +916,11 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       if (label) label.textContent = live.paused ? 'Resume' : 'Pause';
       ui.pauseBtn.title = live.paused ? 'Resume recording' : 'Pause recording';
     }
+  }
+
+  function paintAudioSettings() {
+    if (!ui.audioSettingsSum) return;
+    ui.audioSettingsSum.textContent = '· ' + languageLabel(state.language);
   }
 
   function paintProgress() {
@@ -824,6 +943,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     if (!t) { ui.wsMeta.textContent = ''; return; }
     const count = t.segments.length;
     ui.wsMeta.textContent = count + (count === 1 ? ' paragraph' : ' paragraphs') + ' · Updated ' + fmtRelative(t.updated);
+    paintDiarize();
   }
 
   function paintSidebarCount() {
@@ -881,12 +1001,16 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     const row = ui.speakers;
     if (!row) return;
     row.innerHTML = '';
+    const t = current();
+    const active = activeSpeaker(t);
 
-    state.speakers.forEach(function (name) {
-      const chip = el('button.chip' + (name === state.activeSpeaker ? '.on' : ''), {
+    speakerList(t).forEach(function (name) {
+      const chip = el('button.chip' + (name === active ? '.on' : ''), {
         type: 'button',
         text: name,
-        title: 'Speak as ' + name + '; right-click or use the pencil to rename'
+        'aria-pressed': name === active ? 'true' : 'false',
+        title: 'New lines are labelled ' + (name === active ? name : 'with the selected speaker') +
+          '. Click to select ' + name + '; use the pencil to rename.'
       });
       chip.style.setProperty('--spk', colorFor(name));
       chip.addEventListener('contextmenu', function (e) {
@@ -902,7 +1026,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           const seg = session.seg;
           const transcript = session.t;
           armSpeakerClickSuppression();
-          state.activeSpeaker = name;
+          setActiveSpeaker(name, transcript);
           session.commit();
           if (name !== seg.speaker) assignSpeakerToSelection(transcript, seg, selection, name);
           else { save(); paintSpeakers(); }
@@ -913,12 +1037,12 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         e.preventDefault();
         e.stopPropagation();
         armSpeakerClickSuppression();
-        state.activeSpeaker = name;
+        setActiveSpeaker(name, found.t);
         assignSpeakerToSelection(found.t, found.seg, found.selection, name);
       });
       chip.addEventListener('click', function (e) {
         if (suppressSpeakerClick) { e.preventDefault(); e.stopPropagation(); return; }
-        state.activeSpeaker = name;
+        setActiveSpeaker(name);
         save();
         paintSpeakers();
       });
@@ -964,7 +1088,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         e.stopPropagation();
         const session = editSession;
         const selection = session.getSelection();
-        const target = nextSpeakerName(seg.speaker);
+        const target = nextSpeakerName(seg.speaker, t);
         armSpeakerClickSuppression();
         session.commit();
         assignSpeakerToSelection(t, seg, selection, target);
@@ -975,7 +1099,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         e.preventDefault();
         e.stopPropagation();
         armSpeakerClickSuppression();
-        assignSpeakerToSelection(t, seg, found.selection, nextSpeakerName(seg.speaker));
+        assignSpeakerToSelection(t, seg, found.selection, nextSpeakerName(seg.speaker, t));
       }
     });
     chip.addEventListener('click', function (e) {
@@ -1041,7 +1165,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     list.innerHTML = '';
 
     if (!t || !t.segments.length) {
-      list.appendChild(el('div.seg-empty', { text: 'Nothing yet — press the mic or type below.' }));
+      list.appendChild(welcomePanel());
       segCount = 0;
       return;
     }
@@ -1060,6 +1184,41 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       highlightPlaybackWindow(currentMs,
         ui.playbackAudio && !ui.playbackAudio.paused ? 'trailing' : 'block');
     }
+  }
+
+  function welcomePanel() {
+    if (fileTask) {
+      return el('div.seg-empty', { text: 'Your recording is ready. Check the settings above, then press “Start transcription”.' });
+    }
+    const record = el('button.btn.primary', { type: 'button' }, [svg('mic'), el('span', { text: 'Record' })]);
+    record.addEventListener('click', function () { if (ui.micBtn) ui.micBtn.click(); });
+    const upload = el('button.btn', { type: 'button' }, [svg('upload'), el('span', { text: 'Upload a recording' })]);
+    upload.addEventListener('click', pickFile);
+    const help = el('button.link-btn', { type: 'button', text: 'More about how it works' });
+    help.addEventListener('click', openGuide);
+    return el('div.welcome', {}, [
+      el('h2', { text: 'This transcript is empty' }),
+      el('p.welcome-lede', { text: 'Add audio and the text appears here. You can also type lines in the box below.' }),
+      el('div.welcome-actions', {}, [record, upload]),
+      el('ol.welcome-steps', {}, [
+        el('li', {}, [el('b', { text: 'Add audio' }), el('span', { text: 'Record, upload a file, or drop one anywhere on this window.' })]),
+        el('li', {}, [el('b', { text: 'Label speakers' }), el('span', { text: 'Optional. Rename people, or let automatic detection do it.' })]),
+        el('li', {}, [el('b', { text: 'Review & export' }), el('span', { text: 'Click text to correct it, play the audio to check, export to Word.' })])
+      ]),
+      el('p.welcome-foot', {}, ['Summaries and thematic coding live in the ', el('b', { text: 'AI tools' }), ' tab. ', help])
+    ]);
+  }
+
+  function openGuide() {
+    if (!ui.guideModal) return;
+    ui.guideModal.hidden = false;
+    setTimeout(function () { if (ui.guideOk) ui.guideOk.focus(); }, 30);
+  }
+
+  function closeGuide() {
+    if (!ui.guideModal) return;
+    ui.guideModal.hidden = true;
+    if (!state.guideSeen) { state.guideSeen = true; save(); }
   }
 
   function paintWorkspace() {
@@ -1305,10 +1464,11 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   }
 
   function cycleSpeaker(t, seg) {
-    if (!state.speakers.length) return;
-    const index = state.speakers.indexOf(seg.speaker);
+    const list = speakerList(t);
+    if (list.length < 2) return;
+    const index = list.indexOf(seg.speaker);
     pushUndo(t, 'changing a speaker');
-    seg.speaker = state.speakers[(index + 1) % state.speakers.length];
+    seg.speaker = list[(index + 1) % list.length];
     mergeSpeakerRuns(t);
     t.updated = Date.now();
     save();
@@ -1317,10 +1477,11 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     paintMeta();
   }
 
-  function nextSpeakerName(name) {
-    if (!state.speakers.length) return name;
-    const index = state.speakers.indexOf(name);
-    return state.speakers[(index + 1) % state.speakers.length];
+  function nextSpeakerName(name, t) {
+    const list = speakerList(t);
+    if (!list.length) return name;
+    const index = list.indexOf(name);
+    return list[(index + 1) % list.length];
   }
 
   function armSpeakerClickSuppression() {
@@ -1437,7 +1598,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         return;
       }
       const split = splitSegmentRaw(seg, start, speaker);
-      state.activeSpeaker = speaker;
+      setActiveSpeaker(speaker, t);
       applySegmentParts(t, seg, [split.before, split.after],
         'Paragraph split — the rest is now ' + speaker + '.');
       return;
@@ -1455,7 +1616,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     const tail = splitSegmentRaw(seg, end, seg.speaker);
     if (!tail.before) return;
     const middle = splitSegmentRaw(tail.before, start, speaker);
-    state.activeSpeaker = speaker;
+    setActiveSpeaker(speaker, t);
     applySegmentParts(t, seg, [middle.before, middle.after, tail.after],
       'Highlighted text is now ' + speaker + '.');
   }
@@ -1469,58 +1630,46 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   }
 
   async function renameSpeaker(oldName) {
-    if (!oldName) return;
-    const raw = window.prompt('Rename "' + oldName + '" to:', oldName);
+    const t = current();
+    if (!oldName || !t) return;
+    const raw = window.prompt('Rename "' + oldName + '" in this transcript to:', oldName);
     if (raw === null) return;
     const name = raw.trim();
     if (!name || name === oldName) return;
 
-    const exists = state.speakers.indexOf(name) >= 0;
+    const list = speakerList(t);
+    const exists = list.indexOf(name) >= 0;
     if (exists) {
       const ok = await confirmDialog({
         title: 'Merge speakers?',
-        message: 'A speaker named “' + name + '” already exists. Merge “' + oldName +
-          '” into it and combine adjacent sections?',
+        message: 'This transcript already has a speaker called “' + name + '”. Merge “' + oldName +
+          '” into it? Their paragraphs will be combined where they follow each other.',
         confirm: 'Merge'
       });
       if (!ok) return;
     }
 
-    const affected = state.transcripts.filter(function (t) {
-      return (t.segments || []).some(function (seg) { return seg.speaker === oldName; });
-    });
-    undoStack.push({
-      kind: 'speakers',
-      speakersBefore: state.speakers.slice(),
-      activeBefore: state.activeSpeaker,
-      transcripts: affected.map(snapshotTranscript),
-      label: 'renaming a speaker',
-      at: Date.now()
-    });
-    if (undoStack.length > 50) undoStack.shift();
-    paintUndo();
-
-    const index = state.speakers.indexOf(oldName);
+    pushUndo(t, 'renaming a speaker');
+    const index = list.indexOf(oldName);
     if (exists) {
-      state.speakers = state.speakers.filter(function (speaker) { return speaker !== oldName; });
+      t.speakers = list.filter(function (speaker) { return speaker !== oldName; });
     } else if (index >= 0) {
-      state.speakers[index] = name;
+      t.speakers[index] = name;
     } else {
-      state.speakers.push(name);
+      t.speakers.push(name);
     }
-    if (state.activeSpeaker === oldName) state.activeSpeaker = name;
+    if (t.activeSpeaker === oldName) t.activeSpeaker = name;
 
     let sections = 0;
-    affected.forEach(function (t) {
-      t.segments.forEach(function (seg) {
-        if (seg.speaker === oldName) {
-          seg.speaker = name;
-          sections++;
-        }
-      });
-      mergeSpeakerRuns(t);
-      t.updated = Date.now();
+    t.segments.forEach(function (seg) {
+      if (seg.speaker === oldName) {
+        seg.speaker = name;
+        sections++;
+      }
     });
+    mergeSpeakerRuns(t);
+    ensureSpeakers(t);
+    t.updated = Date.now();
 
     saveNow();
     paintSpeakers();
@@ -1528,20 +1677,21 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     paintList();
     paintMeta();
     toast('Renamed ' + oldName + ' to ' + name +
-      (sections ? ' in ' + sections + ' section' + (sections === 1 ? '' : 's') + '.' : '.'),
+      (sections ? ' in ' + sections + ' paragraph' + (sections === 1 ? '' : 's') + '.' : '.'),
       { type: 'success' });
   }
 
   function addSpeaker() {
-    const raw = window.prompt('Name for the new speaker:');
+    const t = current();
+    if (!t) return;
+    const raw = window.prompt('Name for the new speaker (for example “Interviewer” or a first name):');
     if (raw === null) return;
     const name = raw.trim();
     if (!name) { toast('Speaker name cannot be empty.', { type: 'error' }); return; }
-    if (state.speakers.indexOf(name) < 0) state.speakers.push(name);
-    state.activeSpeaker = name;
+    setActiveSpeaker(name, t);
     save();
     paintSpeakers();
-    toast('Added “' + name + '”.', { type: 'success' });
+    toast('Added “' + name + '”. New lines will use this name.', { type: 'success' });
   }
 
   // ---------------------------------------------------------------- transcript actions
@@ -1561,32 +1711,27 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     paintWorkspace();
   }
 
-  function resetTranscriptionSettings() {
-    state.speakers = DEFAULT_SPEAKERS.slice();
-    state.activeSpeaker = DEFAULT_SPEAKERS[0];
-    state.autoSpeakers = false;
-    state.fastSpeakers = false;
-    state.language = 'auto';
-    if (ui.autoSpeakers) ui.autoSpeakers.checked = false;
-    if (ui.fastSpeakers) ui.fastSpeakers.checked = false;
-    if (ui.languageSelect) ui.languageSelect.value = 'auto';
-  }
-
-  function newTranscript() {
+  function newTranscript(opts) {
+    opts = opts && typeof opts === 'object' && !opts.type ? opts : {};
     flushPendingTitle();
     if (live.recording) stopRecording();
     if (fileTask && !fileTask.running) discardFileTask(true);
-    resetTranscriptionSettings();
     searchQuery = '';
     if (ui.searchInput) ui.searchInput.value = '';
     const now = Date.now();
-    const t = { id: uid('tr'), title: 'Untitled', created: now, updated: now, segments: [] };
+    const t = {
+      id: uid('tr'), title: opts.title || 'Untitled', created: now, updated: now, segments: [],
+      speakers: DEFAULT_SPEAKERS.slice(), activeSpeaker: DEFAULT_SPEAKERS[0],
+      audioDurationMs: 0, audioName: '', audioUpdated: 0
+    };
     state.transcripts.unshift(t);
     state.selectedId = t.id;
     saveNow();
     renderAll();
-    ui.titleInput.focus();
-    ui.titleInput.select();
+    if (!opts.title) {
+      ui.titleInput.focus();
+      ui.titleInput.select();
+    }
   }
 
   async function deleteTranscript(id) {
@@ -1612,17 +1757,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       paintFileTask();
     }
     audioRemove(id);
-    undoStack = undoStack.filter(function (entry) {
-      if (entry.transcriptId === id) return false;
-      if (entry.kind === 'speakers' && Array.isArray(entry.transcripts)) {
-        const had = entry.transcripts.length > 0;
-        entry.transcripts = entry.transcripts.filter(function (snapshot) {
-          return snapshot.id !== id;
-        });
-        return !had || entry.transcripts.length > 0;
-      }
-      return true;
-    });
+    undoStack = undoStack.filter(function (entry) { return entry.transcriptId !== id; });
     paintUndo();
     if (playback.tid === id) hidePlayback();
     state.transcripts = state.transcripts.filter(function (x) { return x.id !== id; });
@@ -1640,12 +1775,12 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     const text = cleanText(ui.addInput.value);
     if (!text) { ui.addInput.focus(); return; }
     const last = t.segments.length ? t.segments[t.segments.length - 1].ts : 0;
-    const ts = live.recording && live.transcriptId === t.id ? liveElapsed() : last;
+    const ts = live.recording && live.transcriptId === t.id ? liveTimelineMs() : last;
     pushUndo(t, 'adding a paragraph');
     t.segments.push({
       id: uid('seg'),
       ts: Math.max(0, Math.round(ts)),
-      speaker: state.activeSpeaker,
+      speaker: activeSpeaker(t),
       text: text
     });
     mergeSpeakerRuns(t);
@@ -1810,7 +1945,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       if (status.ready) {
         stopPoll();
         panel.hidden = true;
-        refreshAiModels();
+        refreshAiModels(true);
         return;
       }
       panel.hidden = false;
@@ -1818,7 +1953,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         label.hidden = true;
         install.hidden = true;
         warning.hidden = true;
-        lede.textContent = 'The automatic AI setup is not included in the Linux 1.0.0 release. ' +
+        lede.textContent = 'The automatic AI setup is not included in the Linux version yet. ' +
           'Install Ollama from ollama.com and pull ' + status.model + ', then reopen this tab. ' +
           'Transcription works without AI.';
         return;
@@ -1964,84 +2099,25 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     };
   }
 
-  // Transcribe one speaker turn, sending up to two minutes per request.
-  async function transcribeSpan(pcm, startSec, endSec) {
-    const pad = 0.15;
-    const start = Math.max(0, Math.floor((startSec - pad) * SAMPLE_RATE));
-    const end = Math.min(pcm.length, Math.ceil((endSec + pad) * SAMPLE_RATE));
-    if (end - start < SAMPLE_RATE * 0.2) return { text: '', words: [] };
-    const maxLen = SAMPLE_RATE * 120;
-    const parts = [];
-    const words = [];
-    for (let pos = start; pos < end; pos += maxLen) {
-      const slice = pcm.subarray(pos, Math.min(end, pos + maxLen));
-      if (!slice.length) continue;
-      const wav = encodeWav(floatToInt16(slice), SAMPLE_RATE);
-      const result = await whisperTranscribeVerbose(wav);
-      const text = String(result.text || '').trim();
-      if (text) parts.push(text);
-      (result.segments || []).forEach(function (segment) {
-        (segment.words || []).forEach(function (word) {
-          words.push({
-            word: word.word,
-            start: pos / SAMPLE_RATE + word.start,
-            end: pos / SAMPLE_RATE + word.end
-          });
-        });
-      });
-    }
-    return { text: parts.join(' '), words: words };
-  }
-
-  // Diarize first, then transcribe each speaker's turn as one block.
-  async function transcribeTurns(pcm, turns, t, onBackendError, offsetMs) {
-    let covered = 0;
-    let added = 0;
-    const baseMs = Math.max(0, Number(offsetMs) || 0);
-    for (let i = 0; i < turns.length; i++) {
-      const turn = turns[i];
-      const start = Math.max(turn.start, covered);
-      const end = turn.end;
-      if (end - start < 0.2) continue;
-      setProgress('Transcribing speaker ' + (i + 1) + '/' + turns.length + '…');
-
-      let result;
-      try {
-        result = await transcribeSpan(pcm, start, end);
-      } catch (e) {
-        if (e && e.name === 'AbortError') throw e;
-        onBackendError();
-        throw e;
+  // Whisper works best on ~30 s windows. Instead of cutting blindly every
+  // 30 s (which can split a word in half), end each window at the quietest
+  // moment of its last few seconds.
+  function fileChunkEnd(pcm, start) {
+    const target = start + SAMPLE_RATE * FILE_CHUNK_SECONDS;
+    if (target >= pcm.length) return pcm.length;
+    const win = Math.round(SAMPLE_RATE / 10);
+    const floor = Math.max(start + SAMPLE_RATE * 20, target - SAMPLE_RATE * 6);
+    let best = target;
+    let bestEnergy = Infinity;
+    for (let pos = target - win; pos >= floor; pos -= win >> 1) {
+      let energy = 0;
+      for (let i = pos; i < pos + win; i += 4) energy += pcm[i] * pcm[i];
+      if (energy < bestEnergy) {
+        bestEnergy = energy;
+        best = pos + (win >> 1);
       }
-      covered = Math.max(covered, end);
-
-      const clean = cleanText(result.text);
-      if (!clean) continue;
-      const active = findTranscript(t.id);
-      if (!active) break;
-      const words = buildWordRuns(clean, (result.words || []).map(function (word) {
-        return {
-          text: word.word,
-          ts: Math.round(baseMs + Number(word.start) * 1000),
-          end: Math.round(baseMs + Number(word.end) * 1000)
-        };
-      }));
-      active.segments.push({
-        id: uid('seg'),
-        ts: Math.max(0, Math.round(baseMs + start * 1000)),
-        end: Math.max(0, Math.round(baseMs + end * 1000)),
-        speaker: turn.speaker,
-        text: clean,
-        words: words
-      });
-      added++;
-      active.updated = Date.now();
-      save();
-      paintSegments();
-      paintList();
-      paintMeta();
     }
-    return added;
+    return best;
   }
 
   // ---------------------------------------------------------------- audio helpers
@@ -2685,9 +2761,12 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     session: null,
     fullAudio: [],
     fullRate: 0,
-    filePcm: null,
     ephemeral: false
   };
+
+  function liveTimelineMs() {
+    return (capture.session && capture.session.offsetMs ? capture.session.offsetMs : 0) + liveElapsed();
+  }
 
   function liveElapsed() {
     return live.baseElapsed + (live.recording && !live.paused ? Date.now() - live.resumedAt : 0);
@@ -2716,8 +2795,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   function appendChunkText(session, text, ts, speaker) {
     const t = findTranscript(session.id);
     if (!t) return;
-    let clean = String(text || '').trim();
-    if (!clean) return;
+    let clean = stripWhisperNoise(text);
+    if (!clean || isWhisperNoise(clean)) return;
     clean = dedupeOverlap(session.prevText, clean);
     if (!clean) return;
 
@@ -2726,7 +2805,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     t.segments.push({
       id: uid('seg'),
       ts: Math.max(0, Math.round(ts)),
-      speaker: speaker || state.activeSpeaker,
+      speaker: speaker || activeSpeaker(t),
       text: cleanText(clean)
     });
     t.updated = Date.now();
@@ -2765,12 +2844,13 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     capture.sinceFlush = 0;
 
     if (!session) return;
-    const speaker = state.activeSpeaker;
+    const owner = session ? findTranscript(session.id) : null;
+    const speaker = activeSpeaker(owner);
     pendingInc(session);
     capture.queue = capture.queue.then(async function () {
       try {
         const text = await whisperTranscribe(wav);
-        appendChunkText(session, text, startSec * 1000, speaker);
+        appendChunkText(session, text, session.offsetMs + startSec * 1000, speaker);
       } catch (e) {
         backendFailed();
       } finally {
@@ -2866,14 +2946,21 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     capture.totalSamples = 0;
     capture.fullAudio = [];
     capture.fullRate = 0;
-    capture.filePcm = null;
     capture.ephemeral = sourceType === 'system';
     capture.queue = Promise.resolve();
+    // A second recording on the same transcript continues its timeline, so
+    // timestamps and the saved playback audio stay aligned.
+    const lastSeg = t.segments[t.segments.length - 1];
+    const offsetMs = Math.max(
+      Number(t.audioDurationMs) || 0,
+      lastSeg ? Number(lastSeg.end || lastSeg.ts) || 0 : 0
+    );
     capture.session = {
       id: transcriptId,
       prevText: '',
       lastText: '',
       pending: 0,
+      offsetMs: Math.round(offsetMs),
       segStart: t.segments.length
     };
     setInterim('');
@@ -3002,6 +3089,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     const session = capture.session;
     const micBlocks = capture.fullAudio.slice();
     const micRate = capture.fullRate;
+    capture.fullAudio = [];
     if (wasRecording && capture.blocks.length) {
       try { flushChunk(); } catch (e) { /* ignore */ }
     }
@@ -3023,16 +3111,16 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         Promise.resolve(pending).then(function () {
           const active = findTranscript(session.id);
           if (active) {
-            if (mergeSpeakerRuns(active, 4000)) {
+            if (mergeSpeakerRuns(active)) {
               active.updated = Date.now();
               save();
               paintSegments();
               paintList();
               paintMeta();
             }
-            if (micBlocks.length && micRate && !active.audioDurationMs) {
+            if (micBlocks.length && micRate) {
               const pcm = resampleTo16k(concatFloat32(micBlocks), micRate);
-              saveTranscriptAudio(active, pcm, 'Microphone recording', 0)
+              saveTranscriptAudio(active, pcm, 'Microphone recording', session.offsetMs || 0)
                 .then(function () {
                   if (state.selectedId === active.id) loadPlaybackForCurrent(true);
                 })
@@ -3061,12 +3149,13 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
 
   // ---------------------------------------------------------------- file transcription
   function fileSettingsSummary() {
-    const detection = state.autoSpeakers
-      ? (state.fastSpeakers ? 'on · fast' : 'on')
-      : 'off';
-    return 'Language: ' + languageLabel(state.language) +
-      ' · Speaker detection: ' + detection +
-      ' · Notify: ' + (state.notifyDone ? 'on' : 'off');
+    let detection = 'off';
+    if (state.autoSpeakers) {
+      detection = (state.speakerCount === 'auto' ? 'on' : 'on, ' + state.speakerCount + ' speakers') +
+        (state.fastSpeakers ? ', quick' : '');
+      if (diarizeOnline === false) detection += ' (not set up, will be skipped)';
+    }
+    return 'Language: ' + languageLabel(state.language) + ' · Speaker detection: ' + detection;
   }
 
   function paintFileTask() {
@@ -3093,7 +3182,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     if (ui.fileTaskStatus) {
       ui.fileTaskStatus.textContent = running
         ? (fileTask.cancelling ? 'Cancelling…' : (progressText || 'Starting…'))
-        : 'Choose settings, then start.';
+        : 'Check the language and speaker settings on the left, then start.';
     }
   }
 
@@ -3119,6 +3208,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       removeEmptyTranscript(task.transcriptId, task.previousId);
     }
     paintFileTask();
+    paintSegments();
     if (!quiet) toast('Recording cancelled.');
   }
 
@@ -3142,6 +3232,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       cancelling: false
     };
     paintFileTask();
+    paintSegments();
     if (ui.fileTask) {
       setTimeout(function () {
         if (ui.fileTask && !ui.fileTask.hidden) {
@@ -3233,18 +3324,18 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     let addedTotal = 0;
 
     fileBusy = true;
+    paintLive();
+    paintDiarize();
     pushUndo(t, 'transcribing a recording');
     paintUndo();
     fileCancelRequested = false;
     fileAbortController = new AbortController();
-    if (ui.fileBtn) ui.fileBtn.disabled = true;
     let ctx = null;
     let backendError = false;
     setProgress('Reading file…');
 
     try {
       const buffer = await readFileBuffer(file);
-      capture.filePcm = null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) throw new Error('AudioContext unavailable');
       ctx = new AudioCtx();
@@ -3253,9 +3344,10 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       const mono = downmix(audio);
       const pcm = resampleTo16k(mono, audio.sampleRate);
       if (!pcm.length) throw new Error('empty audio');
-      capture.filePcm = pcm;
 
-      // Optionally diarize first, then transcribe each speaker's turn.
+      // Optional speaker detection runs first on the whole file. Its turns
+      // are then matched to Whisper's word timings, so each paragraph gets
+      // the right speaker and splits exactly where the speaker changes.
       let turns = null;
       let useSpeakers = !!state.autoSpeakers;
       const durationSec = pcm.length / SAMPLE_RATE;
@@ -3264,118 +3356,124 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         const factor = state.fastSpeakers ? 0.12 : 0.4;
         const est = Math.max(1, Math.round(durationSec * factor / 60));
         useSpeakers = await confirmDialog({
-          title: 'Detect speakers first?',
+          title: 'Detect speakers in this recording?',
           message: 'This recording is ' + mins + ' minutes long. Speaker detection runs before ' +
-            'transcription and may take about ' + est + ' minutes on this machine. Continue?',
+            'transcription and may add about ' + est + ' minute' + (est === 1 ? '' : 's') +
+            ' on this computer. You can also skip it now and run “Detect speakers” later.',
           confirm: 'Detect speakers',
-          cancel: 'Skip detection'
+          cancel: 'Skip for now'
         });
       }
       throwIfFileCancelled();
       if (useSpeakers) {
         const started = Date.now();
-        setProgress('Detecting speakers… 0s');
+        setProgress('Step 1 of 2 · Finding who speaks when… 0s');
         const ticker = setInterval(function () {
-          setProgress('Detecting speakers… ' + Math.round((Date.now() - started) / 1000) + 's');
+          setProgress('Step 1 of 2 · Finding who speaks when… ' + formatDuration((Date.now() - started) / 1000));
         }, 1000);
         try {
           turns = await diarizeBlob(new Blob(
             [encodeWav(floatToInt16(pcm), SAMPLE_RATE)],
             { type: 'audio/wav' }
-          ));
+          ), fileAbortController ? fileAbortController.signal : undefined);
+          if (turns && !turns.length) turns = null;
         } catch (e) {
           if (e && e.name === 'AbortError') throw e;
           turns = null;
-          toast('Speaker detection failed — transcribing without speaker labels.', {
-            type: 'error',
-            duration: 7000
-          });
+          toast((e && e.message ? e.message : 'Speaker detection failed.') +
+            ' Transcribing without speaker labels.', { type: 'error', duration: 8000 });
         } finally {
           clearInterval(ticker);
         }
       }
+      const shiftedTurns = turns ? turns.map(function (turn) {
+        return {
+          start: turn.start + audioOffsetMs / 1000,
+          end: turn.end + audioOffsetMs / 1000,
+          speaker: turn.speaker
+        };
+      }) : null;
+      const stepLabel = turns ? 'Step 2 of 2 · Transcribing… ' : 'Transcribing… ';
 
       throwIfFileCancelled();
-      if (turns && turns.length) {
-        addedTotal += await transcribeTurns(pcm, turns, t, function () {
+      for (let start = 0, part = 0; start < pcm.length; part++) {
+        throwIfFileCancelled();
+        const end = fileChunkEnd(pcm, start);
+        const slice = pcm.subarray(start, end);
+        const chunkStart = start;
+        start = end;
+        if (slice.length < SAMPLE_RATE * 0.2) continue;
+
+        setProgress(stepLabel + Math.min(99, Math.round((chunkStart / pcm.length) * 100)) + '%');
+        const wav = encodeWav(floatToInt16(slice), SAMPLE_RATE);
+        let result;
+        try {
+          result = await whisperTranscribeVerbose(wav);
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw e;
           backendError = true;
           backendOnline = false;
           paintBackend();
-        }, audioOffsetMs);
-      } else {
-        const chunkLength = SAMPLE_RATE * FILE_CHUNK_SECONDS;
-        const total = Math.max(1, Math.ceil(pcm.length / chunkLength));
+          throw e;
+        }
 
-        for (let i = 0; i < total; i++) {
-          throwIfFileCancelled();
-          const start = i * chunkLength;
-          const end = Math.min(pcm.length, start + chunkLength);
-          const slice = pcm.subarray(start, end);
-          if (!slice.length) continue;
-
-          setProgress('Transcribing ' + (i + 1) + '/' + total + '…');
-          const wav = encodeWav(floatToInt16(slice), SAMPLE_RATE);
-          let result;
-          try {
-            result = await whisperTranscribeVerbose(wav);
-          } catch (e) {
-            if (e && e.name === 'AbortError') throw e;
-            backendError = true;
-            backendOnline = false;
-            paintBackend();
-            throw e;
-          }
-
-          const active = findTranscript(t.id);
-          if (!active) break;
-          const baseMs = audioOffsetMs + i * FILE_CHUNK_SECONDS * 1000;
-          const lines = result.segments.length
-            ? result.segments
-            : [{ start: 0, end: 0, text: String(result.text || '').trim() }];
-          let added = 0;
-          lines.forEach(function (line) {
-            if (!line.text) return;
-            const ts = Math.max(0, Math.round(baseMs + (line.start || 0) * 1000));
-            const end = Math.max(ts, Math.round(baseMs + (line.end || line.start || 0) * 1000));
-            const cleaned = cleanText(line.text);
-            const words = buildWordRuns(cleaned, (line.words || []).map(function (word) {
-              return {
-                text: word.word,
-                ts: Math.round(baseMs + Number(word.start) * 1000),
-                end: Math.round(baseMs + Number(word.end) * 1000)
-              };
-            }));
-            active.segments.push({
-              id: uid('seg'),
-              ts: ts,
-              end: end,
-              speaker: state.activeSpeaker,
-              text: cleaned,
-              words: words
-            });
-            added++;
+        const active = findTranscript(t.id);
+        if (!active) break;
+        const baseMs = audioOffsetMs + Math.round((chunkStart / SAMPLE_RATE) * 1000);
+        const lines = result.segments.length
+          ? result.segments
+          : [{ start: 0, end: slice.length / SAMPLE_RATE, text: String(result.text || '').trim() }];
+        const firstNew = active.segments.length;
+        const speaker = activeSpeaker(active);
+        let added = 0;
+        lines.forEach(function (line) {
+          if (!line.text) return;
+          const cleaned = cleanText(line.text);
+          if (!cleaned || isWhisperNoise(cleaned)) return;
+          const ts = Math.max(0, Math.round(baseMs + (line.start || 0) * 1000));
+          const lineEnd = Math.max(ts, Math.round(baseMs + (line.end || line.start || 0) * 1000));
+          const words = buildWordRuns(cleaned, (line.words || []).map(function (word) {
+            return {
+              text: word.word,
+              ts: Math.round(baseMs + Number(word.start) * 1000),
+              end: Math.round(baseMs + Number(word.end) * 1000)
+            };
+          }));
+          active.segments.push({
+            id: uid('seg'),
+            ts: ts,
+            end: lineEnd,
+            speaker: speaker,
+            text: cleaned,
+            words: words
           });
-          if (added) {
-            addedTotal += added;
-            active.updated = Date.now();
-            save();
+          added++;
+        });
+        if (added) {
+          if (shiftedTurns) applyDiarization(active, shiftedTurns, firstNew);
+          addedTotal += added;
+          active.updated = Date.now();
+          save();
+          if (state.selectedId === active.id) {
+            paintSpeakers();
             paintSegments();
-            paintList();
-            paintMeta();
           }
+          paintList();
+          paintMeta();
         }
       }
 
       throwIfFileCancelled();
       const activeTranscript = findTranscript(t.id);
       if (activeTranscript && addedTotal > 0) {
-        mergeSpeakerRuns(activeTranscript, 4000);
+        mergeSpeakerRuns(activeTranscript);
+        ensureSpeakers(activeTranscript);
         activeTranscript.updated = Date.now();
         save();
         paintSegments(true);
         paintList();
         paintMeta();
-        setProgress('Saving audio for playback…');
+        setProgress('Saving the audio for playback…');
         try {
           await saveTranscriptAudio(activeTranscript, pcm, file.name || 'Recording', audioOffsetMs);
           if (state.selectedId === activeTranscript.id) {
@@ -3390,7 +3488,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       }
 
       if (addedTotal > 0) {
-        toast('Transcription complete.', { type: 'success' });
+        toast(turns
+          ? 'Transcription complete, with speakers. Rename them with the pencil next to each name.'
+          : 'Transcription complete.', { type: 'success', duration: turns ? 6000 : 3200 });
         notifyDone(activeTranscript || t,
           activeTranscript ? activeTranscript.segments.length : addedTotal, false);
       } else {
@@ -3418,7 +3518,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       fileBusy = false;
       fileAbortController = null;
       fileCancelRequested = false;
-      if (ui.fileBtn) ui.fileBtn.disabled = false;
+      paintLive();
+      paintDiarize();
       setProgress('');
       paintUndo();
       if (wasRunning && task.createdNew) {
@@ -3448,7 +3549,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     if (!choice) return;
     let createdNew = false;
     if (choice === 'new' || !current()) {
-      newTranscript();
+      const name = String(file.name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      newTranscript({ title: name || 'Untitled' });
       createdNew = true;
     }
     stageFileTranscription(file, createdNew, previousId);
@@ -3465,6 +3567,15 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   // One paragraph per speaker turn: collapse Whisper's line breaks.
   function cleanText(text) {
     return String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  }
+
+  // Whisper marks silence and noise with tags such as [BLANK_AUDIO] or (music).
+  function isWhisperNoise(text) {
+    return /^(\s*[\[(][^\])]*[\])]\s*)+$/.test(String(text || ''));
+  }
+
+  function stripWhisperNoise(text) {
+    return cleanText(String(text || '').replace(/\[(?:BLANK_AUDIO|MUSIC|NOISE|SILENCE|INAUDIBLE)[^\]]*\]/gi, ' '));
   }
 
   function buildWordRuns(text, rawWords) {
@@ -3650,7 +3761,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     return {
       id: t.id,
       title: t.title || 'Untitled',
-      segments: JSON.parse(JSON.stringify(t.segments || []))
+      segments: JSON.parse(JSON.stringify(t.segments || [])),
+      speakers: speakerList(t).slice(),
+      activeSpeaker: activeSpeaker(t)
     };
   }
 
@@ -3659,7 +3772,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     const snapshot = snapshotTranscript(t);
     const top = undoStack[undoStack.length - 1];
     if (top && top.transcriptId === t.id &&
-        JSON.stringify(top.before.segments) === JSON.stringify(snapshot.segments)) {
+        JSON.stringify(top.before.segments) === JSON.stringify(snapshot.segments) &&
+        JSON.stringify(top.before.speakers) === JSON.stringify(snapshot.speakers)) {
       return;
     }
     undoStack.push({
@@ -3686,22 +3800,6 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   function undoLast() {
     if (!undoStack.length || editing || fileBusy || live.recording) return;
     const entry = undoStack.pop();
-    if (entry.kind === 'speakers') {
-      state.speakers = entry.speakersBefore.slice();
-      state.activeSpeaker = entry.activeBefore;
-      entry.transcripts.forEach(function (snapshot) {
-        const restored = findTranscript(snapshot.id);
-        if (!restored) return;
-        restored.title = snapshot.title;
-        restored.segments = JSON.parse(JSON.stringify(snapshot.segments));
-        restored.updated = Date.now();
-      });
-      saveNow();
-      renderAll();
-      paintUndo();
-      toast('Undid renaming a speaker.', { type: 'success', duration: 3000 });
-      return;
-    }
     const t = findTranscript(entry.transcriptId);
     if (!t) {
       paintUndo();
@@ -3714,6 +3812,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     }
     t.title = entry.before.title;
     t.segments = JSON.parse(JSON.stringify(entry.before.segments));
+    if (Array.isArray(entry.before.speakers)) t.speakers = entry.before.speakers.slice();
+    if (entry.before.activeSpeaker) t.activeSpeaker = entry.before.activeSpeaker;
+    ensureSpeakers(t);
     t.updated = Date.now();
     saveNow();
     renderAll();
@@ -3785,7 +3886,10 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     state.wsTab = tab === 'ai' ? 'ai' : 'transcript';
     paintWorkspaceTabs();
     save();
-    if (state.wsTab === 'ai' && ui.wsViewAi) ui.wsViewAi.scrollTop = 0;
+    if (state.wsTab === 'ai' && ui.wsViewAi) {
+      ui.wsViewAi.scrollTop = 0;
+      refreshAiModels(true);
+    }
     if (state.wsTab === 'transcript' && playback.tid && ui.playbackAudio) {
       playback.activeIndex = -1;
       clearPlaybackWindow();
@@ -3859,7 +3963,15 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       throw err;
     }
     if (!res || !res.ok) {
-      const err = new Error('HTTP ' + (res ? res.status : '?'));
+      let detail = '';
+      try {
+        const body = await res.json();
+        detail = body && body.error ? String(body.error) : '';
+      } catch (e) { detail = ''; }
+      if (res && res.status === 404 && /not found/i.test(detail)) {
+        detail = 'the model “' + model + '” is not downloaded yet. Run: ollama pull ' + model;
+      }
+      const err = new Error(detail || ('HTTP ' + (res ? res.status : '?')));
       err.status = res ? res.status : 0;
       throw err;
     }
@@ -3879,6 +3991,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   function reportAiFailure(error) {
     const status = error && error.status;
     if ((error && error.network) || status === 502 || status === 503) {
+      ollamaOnline = false;
+      paintOllama();
       setAiStatus(AI_DOWN_MESSAGE, 'bad');
       toast(AI_DOWN_MESSAGE, { type: 'error', duration: 6000 });
       return;
@@ -3888,6 +4002,26 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     toast('AI request failed: ' + detail, { type: 'error', duration: 5000 });
   }
 
+  // Ollama silently drops the start of a prompt that does not fit its context
+  // window (often only 2–4k tokens by default), so size the window to the
+  // transcript, and split very long transcripts into parts.
+  const AI_SINGLE_PASS_CHARS = 48000;
+  const AI_PART_CHARS = 24000;
+  const AI_PART_NOTES = {
+    summarize: 'Write concise notes on this part: key points, names, facts, decisions, with timestamps.',
+    actions: 'List every action item, decision and follow-up in this part, with who and timestamps.',
+    categorize: 'List the topics discussed in this part, each with a one-line description and timestamps.',
+    ask: 'Write down everything in this part that helps answer the question, with timestamps. ' +
+      'If nothing is relevant, reply “Nothing relevant.”'
+  };
+
+  function aiContextOptions(chars) {
+    const needed = Math.ceil(chars / 3) + 1500;
+    let ctx = 4096;
+    while (ctx < needed && ctx < 32768) ctx *= 2;
+    return { num_ctx: ctx };
+  }
+
   async function runAi(kind) {
     if (aiBusy) return;
     const t = current();
@@ -3895,7 +4029,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
 
     const transcript = aiTranscriptText(t);
     if (!transcript.trim()) {
-      toast('Nothing to send yet.');
+      toast('This transcript is empty. Transcribe or type something first.');
       return;
     }
 
@@ -3915,9 +4049,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     save();
 
     const system = AI_PROMPTS[kind] || AI_PROMPTS.ask;
-    const user = kind === 'ask'
-      ? 'Question: ' + question + '\n\nTranscript:\n' + transcript
-      : 'Transcript:\n' + transcript;
+    const ask = kind === 'ask' ? 'Question: ' + question + '\n\n' : '';
 
     aiBusy = true;
     setAiControls();
@@ -3925,8 +4057,33 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     setAiUsed(model);
 
     try {
-      const reply = await ollamaChat(model, system, user);
+      let reply;
+      if (transcript.length <= AI_SINGLE_PASS_CHARS) {
+        const user = ask + 'Transcript:\n' + transcript;
+        reply = await ollamaChat(model, system, user, {
+          options: aiContextOptions(system.length + user.length)
+        });
+      } else {
+        const parts = chunkTranscript(t, AI_PART_CHARS);
+        const notes = [];
+        for (let i = 0; i < parts.length; i++) {
+          setAiStatus('reading part ' + (i + 1) + ' of ' + parts.length + '…', 'busy');
+          const user = ask + 'This is part ' + (i + 1) + ' of ' + parts.length +
+            ' of a long transcript.\n' + AI_PART_NOTES[kind] + '\n\nTranscript part:\n' + parts[i];
+          const note = await ollamaChat(model, AI_PROMPTS.ask, user, {
+            options: aiContextOptions(user.length + 200)
+          });
+          notes.push('## Part ' + (i + 1) + '\n' + note.trim());
+        }
+        setAiStatus('combining ' + parts.length + ' parts…', 'busy');
+        const combined = ask + 'The transcript was too long to read at once, so here are notes ' +
+          'taken from each part in order. Base your answer on these notes.\n\n' + notes.join('\n\n');
+        reply = await ollamaChat(model, system, combined, {
+          options: aiContextOptions(system.length + combined.length)
+        });
+      }
       aiDownloadName = t ? slugify(t.title) + '-' + kind : '';
+      aiReplyFor = t.id;
       setAiReply(reply);
       setAiContext('For “' + (t.title || 'Untitled') + '”');
       revealAiResults();
@@ -4805,7 +4962,39 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     }
   }
 
-  async function refreshAiModels() {
+  function paintOllama(info) {
+    if (!ui.aiConn) return;
+    const model = aiModelName();
+    let mode = 'checking';
+    let title = 'Checking for Ollama…';
+    let text = '';
+    if (ollamaOnline === false) {
+      mode = 'bad';
+      title = 'Ollama is not running';
+      text = 'The AI tools need Ollama, a free app that runs language models on this computer. ' +
+        'Install it from ollama.com, open it (or run “ollama serve”), then download a model with ' +
+        '“ollama pull ' + model + '”. Transcription works without it.';
+    } else if (ollamaOnline && info && !info.hasModel) {
+      mode = 'warn';
+      title = 'Ollama is running, but “' + model + '” is not downloaded';
+      text = info.names.length
+        ? 'Pick one of your models in the Model box below, or download this one with “ollama pull ' + model + '”.'
+        : 'Download a model with “ollama pull ' + model + '”, then press Check again.';
+    } else if (ollamaOnline) {
+      mode = 'ok';
+      title = 'Ready · using ' + model;
+      text = 'Everything runs on this computer. Results are drafts: check them against the transcript.';
+    }
+    ui.aiConn.className = 'ai-conn ' + mode;
+    if (ui.aiConnTitle) ui.aiConnTitle.textContent = title;
+    if (ui.aiConnText) {
+      ui.aiConnText.textContent = text;
+      ui.aiConnText.hidden = !text;
+    }
+  }
+
+  async function refreshAiModels(quiet) {
+    quiet = quiet === true;
     if (ui.aiRefresh) ui.aiRefresh.disabled = true;
     try {
       let res;
@@ -4838,32 +5027,47 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           ui.aiModels.appendChild(el('option', { value: name, text: name }));
         });
       }
+      const model = aiModelName();
+      const hasModel = names.some(function (name) {
+        return name === model || name === model + ':latest' || name.split(':')[0] === model;
+      });
+      ollamaOnline = true;
+      paintOllama({ names: names, hasModel: hasModel });
 
       if (names.length) {
         setAiStatus('Ready');
-        toast('Found ' + names.length + ' model' + (names.length === 1 ? '' : 's') + '.', { type: 'success' });
+        if (!quiet) toast('Found ' + names.length + ' model' + (names.length === 1 ? '' : 's') + '.', { type: 'success' });
       } else {
-        setAiStatus('no models installed — pull one (ollama pull ' + aiModelName() + ')', 'bad');
-        toast('No models installed. Pull one with: ollama pull ' + aiModelName(), { duration: 6000 });
+        setAiStatus('no models installed — pull one (ollama pull ' + model + ')', 'bad');
+        if (!quiet) toast('No models installed. Pull one with: ollama pull ' + model, { duration: 6000 });
       }
     } catch (e) {
-      reportAiFailure(e);
+      const down = (e && e.network) || (e && (e.status === 502 || e.status === 503 || e.status === 404));
+      if (down) {
+        ollamaOnline = false;
+        paintOllama();
+        setAiStatus('Ollama not running', 'bad');
+        if (!quiet) toast(AI_DOWN_MESSAGE, { type: 'error', duration: 6000 });
+      } else if (!quiet) {
+        reportAiFailure(e);
+      }
     } finally {
       if (ui.aiRefresh) ui.aiRefresh.disabled = false;
     }
   }
 
+
   function insertAiReply() {
     if (aiBusy || !aiReply) return;
-    const t = current();
+    const t = (aiReplyFor && findTranscript(aiReplyFor)) || current();
     if (!t) return;
     const last = t.segments.length ? t.segments[t.segments.length - 1].ts : 0;
-    const ts = live.recording && live.transcriptId === t.id ? liveElapsed() : last;
+    const ts = live.recording && live.transcriptId === t.id ? liveTimelineMs() : last;
     pushUndo(t, 'inserting the AI reply');
     t.segments.push({
       id: uid('seg'),
       ts: Math.max(0, Math.round(ts)),
-      speaker: state.activeSpeaker,
+      speaker: 'AI note',
       text: aiReply
     });
     mergeSpeakerRuns(t);
@@ -4877,12 +5081,150 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
 
   // ---------------------------------------------------------------- speaker diarization
   function paintDiarize() {
-    if (!ui.diarizeBtn) return;
-    ui.diarizeBtn.disabled = diarizeBusy;
-    ui.diarizeBtn.classList.toggle('busy', diarizeBusy);
-    const label = ui.diarizeBtn.querySelector('span');
-    if (label) label.textContent = diarizeBusy ? 'Detecting speakers…' : 'Auto-detect speakers';
-    ui.diarizeBtn.title = diarizeBusy ? 'Detecting speakers…' : 'Detect who spoke when';
+    const t = current();
+    const hasText = !!(t && t.segments.length);
+    if (ui.diarizeBtn) {
+      ui.diarizeBtn.disabled = diarizeBusy || fileBusy || !hasText;
+      ui.diarizeBtn.classList.toggle('busy', diarizeBusy);
+      const label = ui.diarizeBtn.querySelector('span');
+      if (label) {
+        label.textContent = diarizeBusy
+          ? 'Detecting… ' + (diarizeStarted ? formatDuration((Date.now() - diarizeStarted) / 1000) : '')
+          : 'Detect speakers now';
+      }
+      ui.diarizeBtn.title = !hasText
+        ? 'Transcribe a file or a microphone recording first'
+        : 'Listen to the saved audio and label who spoke when. You can undo this.';
+    }
+    const addonOffered = !!(speakerAddon && speakerAddon.supported && !speakerAddon.installed);
+    const installing = !!(speakerAddon && speakerAddon.running);
+    if (ui.diarizeState) {
+      let text = 'checking…';
+      let mode = 'checking';
+      if (installing) { text = 'adding… ' + (speakerAddon.percent || 0) + '%'; mode = 'checking'; }
+      else if (diarizeOnline) { text = 'ready'; mode = 'ok'; }
+      else if (addonOffered) { text = 'optional add-on'; mode = 'addon'; }
+      else if (diarizeOnline === false) { text = 'not set up'; mode = 'bad'; }
+      ui.diarizeState.textContent = text;
+      ui.diarizeState.className = 'svc-state ' + mode;
+    }
+    const showAddon = !diarizeOnline && (addonOffered || installing);
+    if (ui.speakerAddon) ui.speakerAddon.hidden = !showAddon;
+    if (ui.diarizeControls) ui.diarizeControls.hidden = showAddon;
+    if (ui.speakerAddonProgress) ui.speakerAddonProgress.hidden = !installing;
+    if (ui.speakerAddonFill) ui.speakerAddonFill.style.width = (installing ? speakerAddon.percent || 0 : 0) + '%';
+    if (ui.speakerAddonDetail && installing) {
+      ui.speakerAddonDetail.textContent = (speakerAddon.detail || 'Working…') +
+        ' You can keep working while this runs.';
+    }
+    if (ui.speakerAddonError) {
+      const err = speakerAddon && !installing && speakerAddon.error ? speakerAddon.error : '';
+      ui.speakerAddonError.hidden = !err;
+      ui.speakerAddonError.textContent = err ? 'That did not work: ' + err + ' Check the internet connection and try again.' : '';
+    }
+    if (ui.speakerAddonBtn) {
+      ui.speakerAddonBtn.hidden = installing;
+      const label = ui.speakerAddonBtn.querySelector('span');
+      if (label) label.textContent = speakerAddon && speakerAddon.error ? 'Try again' : 'Add speaker detection';
+    }
+    if (ui.speakerRemoveBtn) ui.speakerRemoveBtn.hidden = !(diarizeSource === 'builtin' && appPackaged);
+    if (ui.diarizeHelp) ui.diarizeHelp.hidden = !(diarizeOnline === false && !showAddon);
+    if (ui.diarizeHelpText && appPackaged && !packagedHelpShown && speakerAddon && !speakerAddon.supported) {
+      packagedHelpShown = true;
+      ui.diarizeHelpText.textContent = 'Automatic detection is not available for this kind of computer yet. ' +
+        'You can still label speakers by hand above: it takes a minute per interview.';
+    }
+  }
+
+  async function fetchSpeakerAddon() {
+    try {
+      const res = await fetch('/speakers/status', { cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && typeof data === 'object' ? data : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function checkDiarize() {
+    speakerAddon = await fetchSpeakerAddon();
+    let ok = false;
+    if (speakerAddon && speakerAddon.installed) {
+      diarizeSource = 'builtin';
+      ok = true;
+    } else {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(function () { controller.abort(); }, 2500);
+        const res = await fetch(DIARIZE_URL + '/health', { cache: 'no-store', signal: controller.signal });
+        clearTimeout(timer);
+        ok = !!(res && res.ok);
+      } catch (e) {
+        ok = false;
+      }
+      diarizeSource = ok ? 'service' : null;
+    }
+    diarizeOnline = ok;
+    if (speakerAddon && speakerAddon.running) watchSpeakerAddon();
+    paintDiarize();
+    paintFileTask();
+    return ok;
+  }
+
+  function watchSpeakerAddon() {
+    if (speakerAddonPoll) return;
+    speakerAddonPoll = setInterval(async function () {
+      const status = await fetchSpeakerAddon();
+      if (!status) return;
+      speakerAddon = status;
+      if (!status.running) {
+        clearInterval(speakerAddonPoll);
+        speakerAddonPoll = null;
+        const ok = await checkDiarize();
+        if (ok) {
+          toast('Speaker detection is ready. Choose how many people speak, then press “Detect speakers now”.',
+            { type: 'success', duration: 7000 });
+        }
+        return;
+      }
+      paintDiarize();
+    }, 1000);
+  }
+
+  async function installSpeakerAddon() {
+    if (ui.speakerAddonBtn) ui.speakerAddonBtn.disabled = true;
+    try {
+      const res = await fetch('/speakers/install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accept: true })
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (data) speakerAddon = data;
+      if (speakerAddon) speakerAddon.running = true;
+      paintDiarize();
+      watchSpeakerAddon();
+    } catch (e) {
+      toast('Could not start the download. Is Transcriber still running?', { type: 'error' });
+    } finally {
+      if (ui.speakerAddonBtn) ui.speakerAddonBtn.disabled = false;
+    }
+  }
+
+  async function removeSpeakerAddon() {
+    const ok = await confirmDialog({
+      title: 'Remove speaker detection?',
+      message: 'This deletes the add-on (about 100 MB) from this computer. Your transcripts and ' +
+        'speaker names are not affected, and you can add it again at any time.',
+      confirm: 'Remove'
+    });
+    if (!ok) return;
+    try {
+      await fetch('/speakers/remove', { method: 'POST' });
+    } catch (e) { /* the check below shows the real state */ }
+    await checkDiarize();
+    toast('Speaker detection was removed.');
   }
 
   function diarizeSpeakerName(raw) {
@@ -4892,62 +5234,125 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     return text || 'Speaker 1';
   }
 
-  function diarizeSourceWav() {
-    if (capture.fullAudio.length) {
-      const mono = concatFloat32(capture.fullAudio);
-      if (mono.length) {
-        const rate = capture.fullRate || capture.rate || SAMPLE_RATE;
-        return new Blob(
-          [encodeWav(floatToInt16(resampleTo16k(mono, rate)), SAMPLE_RATE)],
-          { type: 'audio/wav' }
-        );
+  // Which speaker is talking at `sec`? A time inside a turn belongs to it;
+  // a time in a short gap goes to the nearest turn (within 2 s).
+  function speakerAt(turns, sec) {
+    const MAX_GAP = 2;
+    let best = null;
+    let bestGap = Infinity;
+    let bestCentre = Infinity;
+    for (let i = 0; i < turns.length; i++) {
+      const turn = turns[i];
+      if (turn.start > sec + MAX_GAP) break;
+      const gap = sec < turn.start ? turn.start - sec : (sec > turn.end ? sec - turn.end : 0);
+      const centre = Math.abs((turn.start + turn.end) / 2 - sec);
+      if (gap < bestGap || (gap === bestGap && centre < bestCentre)) {
+        best = turn;
+        bestGap = gap;
+        bestCentre = centre;
       }
     }
-    if (capture.filePcm && capture.filePcm.length) {
-      return new Blob(
-        [encodeWav(floatToInt16(capture.filePcm), SAMPLE_RATE)],
-        { type: 'audio/wav' }
-      );
-    }
-    return null;
+    return best && bestGap <= MAX_GAP ? best.speaker : null;
   }
 
-  // A line belongs to the turn whose [start, end] range contains its timestamp.
-  // If it lands just outside every turn (Whisper timestamps and diarization
-  // boundaries rarely match exactly), use the nearest turn within 5 seconds.
-  function applyDiarization(t, turns) {
-    if (!t || !turns.length) return 0;
-    const sorted = turns.slice().sort(function (a, b) { return a.start - b.start; });
-    const MAX_GAP = 5;
-    let changed = 0;
-    t.segments.forEach(function (seg) {
-      const sec = Math.max(0, Number(seg.ts) || 0) / 1000;
-      let match = null;
-      for (let i = sorted.length - 1; i >= 0; i--) {
-        if (sec >= sorted[i].start && sec <= sorted[i].end) {
-          match = sorted[i];
-          break;
-        }
-      }
-      if (!match) {
-        let best = null;
-        let bestGap = Infinity;
-        for (let i = 0; i < sorted.length; i++) {
-          const turn = sorted[i];
-          const gap = sec < turn.start ? turn.start - sec : (sec > turn.end ? sec - turn.end : 0);
-          if (gap < bestGap) { bestGap = gap; best = turn; }
-        }
-        if (best && bestGap <= MAX_GAP) match = best;
-      }
-      if (match) {
-        const turnEnd = Math.max(0, Math.round(Number(match.end) * 1000));
-        if (turnEnd > seg.ts && (!seg.end || seg.end < turnEnd)) seg.end = turnEnd;
-        if (seg.speaker !== match.speaker) {
-          seg.speaker = match.speaker;
-          changed++;
-        }
-      }
+  // Timed pieces of a paragraph: its words when Whisper gave word timings,
+  // otherwise its original Whisper sentences, otherwise the whole paragraph.
+  function speakerUnits(seg) {
+    const segTs = Math.max(0, Number(seg.ts) || 0);
+    const segEnd = Math.max(segTs, Number(seg.end) || segTs);
+    const pick = function (items) {
+      return (Array.isArray(items) ? items : []).map(function (item) {
+        const from = Number(item.from);
+        const to = Number(item.to);
+        const ts = Number(item.ts);
+        if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || !Number.isFinite(ts)) return null;
+        const end = Number(item.end);
+        return { from: from, ts: ts, end: Number.isFinite(end) && end > ts ? end : ts };
+      }).filter(Boolean).sort(function (a, b) { return a.from - b.from; });
+    };
+    const words = pick(seg.words);
+    if (words.length) return words;
+    const marks = pick(seg.marks);
+    if (marks.length > 1) return marks;
+    return [{ from: 0, ts: segTs, end: segEnd }];
+  }
+
+  // Split one paragraph wherever the detected speaker changes.
+  function diarizeSegment(seg, turns) {
+    const units = speakerUnits(seg);
+    let last = null;
+    units.forEach(function (unit) {
+      unit.speaker = speakerAt(turns, (unit.ts + unit.end) / 2000) || last;
+      if (unit.speaker) last = unit.speaker;
     });
+    const firstKnown = units.filter(function (u) { return u.speaker; })[0];
+    if (!firstKnown) return [seg];
+    units.forEach(function (unit) { if (!unit.speaker) unit.speaker = firstKnown.speaker; });
+
+    const runsOf = function () {
+      const runs = [];
+      units.forEach(function (unit, index) {
+        const prev = runs[runs.length - 1];
+        if (prev && prev.speaker === unit.speaker) {
+          prev.last = index;
+          prev.end = unit.end;
+        } else {
+          runs.push({ speaker: unit.speaker, first: index, last: index, ts: unit.ts, end: unit.end });
+        }
+      });
+      return runs;
+    };
+    // Detection boundaries jitter by a fraction of a second; a one- or
+    // two-word blip between the same speaker is almost always noise.
+    let runs = runsOf();
+    for (let i = 0; i < runs.length; i++) {
+      const run = runs[i];
+      const count = run.last - run.first + 1;
+      const short = count <= 2 || run.end - run.ts < 700;
+      if (!short) continue;
+      const prev = runs[i - 1];
+      const next = runs[i + 1];
+      let into = null;
+      if (prev && next && prev.speaker === next.speaker) into = prev.speaker;
+      else if (!prev && next && count === 1) into = next.speaker;
+      else if (prev && !next && count === 1) into = prev.speaker;
+      if (into) {
+        for (let k = run.first; k <= run.last; k++) units[k].speaker = into;
+      }
+    }
+    runs = runsOf();
+
+    if (runs.length === 1) {
+      return [Object.assign({}, seg, { speaker: runs[0].speaker })];
+    }
+    let remaining = Object.assign({}, seg, { speaker: runs[0].speaker });
+    const tail = [];
+    for (let i = runs.length - 1; i >= 1; i--) {
+      const cut = units[runs[i].first].from;
+      const split = splitSegmentRaw(remaining, cut, runs[i].speaker);
+      if (split.after) tail.unshift(split.after);
+      if (!split.before) { remaining = null; break; }
+      remaining = split.before;
+    }
+    return remaining ? [remaining].concat(tail) : tail;
+  }
+
+  // Relabel (and split) paragraphs from `fromIndex` onwards using detected turns.
+  function applyDiarization(t, turns, fromIndex) {
+    if (!t || !turns || !turns.length) return 0;
+    const sorted = turns.slice().sort(function (a, b) { return a.start - b.start; });
+    const start = Math.max(0, Number(fromIndex) || 0);
+    const out = t.segments.slice(0, start);
+    let changed = 0;
+    t.segments.slice(start).forEach(function (seg) {
+      const parts = diarizeSegment(seg, sorted);
+      if (parts.length > 1 || parts[0].speaker !== seg.speaker) changed++;
+      parts.forEach(function (part) { out.push(part); });
+    });
+    t.segments = out;
+    const names = [];
+    sorted.forEach(function (turn) { if (names.indexOf(turn.speaker) < 0) names.push(turn.speaker); });
+    addSpeakerNames(t, names);
     return changed;
   }
 
@@ -5081,102 +5486,136 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     return merged;
   }
 
-  async function diarizeBlob(blob) {
+  async function diarizeBlob(blob, signal) {
+    if (diarizeSource === 'builtin') {
+      const params = new URLSearchParams();
+      params.set('mode', state.fastSpeakers ? 'fast' : 'accurate');
+      if (state.speakerCount && state.speakerCount !== 'auto') params.set('num_speakers', state.speakerCount);
+      let res;
+      try {
+        res = await fetch('/speakers/diarize?' + params.toString(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'audio/wav' },
+          body: blob,
+          signal: signal
+        });
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        throw new Error('Speaker detection could not be reached. Quit Transcriber and open it again.');
+      }
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok) {
+        throw new Error(data && data.error ? 'Speaker detection failed: ' + data.error
+          : 'Speaker detection failed (HTTP ' + res.status + ').');
+      }
+      if (!data) throw new Error('Speaker detection returned an unreadable answer.');
+      return turnsFromResponse(data);
+    }
     const form = new FormData();
     form.append('file', blob, 'audio.wav');
     form.append('mode', state.fastSpeakers ? 'fast' : 'accurate');
-    const res = await fetch(DIARIZE_URL + '/diarize', {
-      method: 'POST',
-      body: form,
-      signal: (fileBusy && fileAbortController) ? fileAbortController.signal : undefined
-    });
-    if (!res || !res.ok) throw new Error('Diarization HTTP ' + (res ? res.status : '?'));
-    return turnsFromResponse(await res.json());
+    if (state.speakerCount && state.speakerCount !== 'auto') {
+      form.append('num_speakers', state.speakerCount);
+    }
+    let res;
+    try {
+      res = await fetch(DIARIZE_URL + '/diarize', { method: 'POST', body: form, signal: signal });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      diarizeOnline = false;
+      paintDiarize();
+      const err = new Error(DIARIZE_DOWN_MESSAGE);
+      err.network = true;
+      throw err;
+    }
+    diarizeOnline = true;
+    paintDiarize();
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) {
+      throw new Error(data && data.error
+        ? 'Speaker detection failed: ' + data.error
+        : 'Speaker detection failed (HTTP ' + res.status + ').');
+    }
+    if (!data) throw new Error('Speaker detection returned an unreadable answer.');
+    return turnsFromResponse(data);
   }
 
   async function detectSpeakers() {
     if (diarizeBusy) return;
-    const wav = diarizeSourceWav();
-    if (!wav) {
-      toast(capture.ephemeral
-        ? 'Computer-audio sessions are ephemeral, so the audio is gone. Use a file or microphone recording to detect speakers.'
-        : 'Record or transcribe a file first.');
+    const t = current();
+    if (!t) return;
+    if (!t.segments.length) {
+      toast('Transcribe a file or record with the microphone first, then detect speakers.');
+      return;
+    }
+    if (fileBusy) { toast('Wait for the current transcription to finish.'); return; }
+    if (live.recording && live.transcriptId === t.id) { toast('Stop the recording first.'); return; }
+
+    // Use the audio saved with *this* transcript, not whatever was captured last.
+    let blob = null;
+    try {
+      const stored = await audioGet(t.id);
+      if (stored && stored.blob) blob = stored.blob;
+    } catch (e) { blob = null; }
+    if (!blob) {
+      toast('This transcript has no saved audio, so speakers cannot be detected. ' +
+        'Computer-audio sessions are never saved; use a file or a microphone recording.', {
+        type: 'error',
+        duration: 8000
+      });
       return;
     }
 
-    const t = current();
     diarizeBusy = true;
+    diarizeStarted = Date.now();
+    const ticker = setInterval(paintDiarize, 1000);
     paintDiarize();
     paintUndo();
 
     try {
-      const form = new FormData();
-      form.append('file', wav, 'audio.wav');
-      form.append('mode', state.fastSpeakers ? 'fast' : 'accurate');
-
-      let res;
+      let turns;
       try {
-        res = await fetch(DIARIZE_URL + '/diarize', { method: 'POST', body: form });
+        turns = await diarizeBlob(blob);
       } catch (e) {
-        toast(DIARIZE_DOWN_MESSAGE, { type: 'error', duration: 6000 });
+        toast(e && e.message ? e.message : DIARIZE_DOWN_MESSAGE, { type: 'error', duration: 8000 });
         return;
       }
-
-      if (!res || !res.ok) {
-        let detail = '';
-        if (res && res.status >= 400 && res.status < 500) {
-          try {
-            const body = await res.json();
-            detail = body && body.error ? String(body.error) : '';
-          } catch (e) { detail = ''; }
-        }
-        toast(detail ? 'Diarization failed: ' + detail : DIARIZE_DOWN_MESSAGE, {
-          type: 'error',
-          duration: detail ? 5000 : 6000
-        });
-        return;
-      }
-
-      let data;
-      try {
-        data = await res.json();
-      } catch (e) {
-        toast('Diarization service returned invalid JSON.', { type: 'error' });
-        return;
-      }
-
-      const turns = turnsFromResponse(data);
-
       if (!turns.length) {
-        toast('No speakers detected.');
+        toast('No speech was found for speaker detection.');
         return;
       }
+      const target = findTranscript(t.id);
+      if (!target) return;
 
-      const names = [];
-      turns.forEach(function (turn) {
-        if (names.indexOf(turn.speaker) < 0) names.push(turn.speaker);
-        if (state.speakers.indexOf(turn.speaker) < 0) state.speakers.push(turn.speaker);
-      });
-
-      if (t) {
-        pushUndo(t, 'detecting speakers');
-        const changed = applyDiarization(t, turns);
-        const merged = mergeSpeakerRuns(t);
-        if (changed || merged) t.updated = Date.now();
-      }
-
+      pushUndo(target, 'detecting speakers');
+      applyDiarization(target, turns, 0);
+      mergeSpeakerRuns(target);
+      ensureSpeakers(target);
+      target.updated = Date.now();
       save();
-      if (t) {
+      if (state.selectedId === target.id) {
         cancelActiveEdit();
         paintSpeakers();
         paintSegments();
-        paintList();
-        paintMeta();
       }
+      paintList();
+      paintMeta();
 
-      toast('Detected ' + names.length + ' speaker' + (names.length === 1 ? '' : 's') + '.', { type: 'success' });
+      const names = [];
+      target.segments.forEach(function (seg) {
+        if (names.indexOf(seg.speaker) < 0) names.push(seg.speaker);
+      });
+      toast('Found ' + names.length + ' speaker' + (names.length === 1 ? '' : 's') +
+        '. Rename them with the pencil next to each name. Undo restores the old labels.', {
+        type: 'success',
+        duration: 6000
+      });
     } finally {
+      clearInterval(ticker);
       diarizeBusy = false;
+      diarizeStarted = 0;
       paintDiarize();
       paintUndo();
     }
@@ -5366,6 +5805,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       ui.aiModel.value = model;
       state.aiModel = model;
       save();
+      if (ollamaOnline) refreshAiModels(true);
     });
     ui.aiModel.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); ui.aiModel.blur(); }
@@ -5397,7 +5837,8 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runAi('ask'); }
     });
   }
-  if (ui.aiRefresh) ui.aiRefresh.addEventListener('click', refreshAiModels);
+  if (ui.aiRefresh) ui.aiRefresh.addEventListener('click', function () { refreshAiModels(false); });
+  if (ui.aiConnCheck) ui.aiConnCheck.addEventListener('click', function () { refreshAiModels(false); });
   if (ui.aiCopy) ui.aiCopy.addEventListener('click', function () {
     if (aiReply) copyText(aiReply, 'AI reply copied to clipboard.');
   });
@@ -5443,15 +5884,53 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       state.autoSpeakers = ui.autoSpeakers.checked;
       save();
       paintFileTask();
+      if (state.autoSpeakers) {
+        checkDiarize().then(function (ok) {
+          if (!ok) {
+            toast('Saved. Speaker detection is not set up yet, so uploads will be ' +
+              'transcribed without speakers until it is.', { duration: 7000 });
+          }
+        });
+      }
     });
   }
 
-  if (ui.fastSpeakers) {
-    ui.fastSpeakers.checked = !!state.fastSpeakers;
-    ui.fastSpeakers.addEventListener('change', function () {
-      state.fastSpeakers = ui.fastSpeakers.checked;
+  if (ui.speakerMode) {
+    ui.speakerMode.value = state.fastSpeakers ? 'fast' : 'accurate';
+    ui.speakerMode.addEventListener('change', function () {
+      state.fastSpeakers = ui.speakerMode.value === 'fast';
       save();
       paintFileTask();
+    });
+  }
+
+  if (ui.speakerCount) {
+    ui.speakerCount.value = state.speakerCount || 'auto';
+    ui.speakerCount.addEventListener('change', function () {
+      state.speakerCount = SPEAKER_COUNTS.indexOf(ui.speakerCount.value) >= 0 ? ui.speakerCount.value : 'auto';
+      save();
+      paintFileTask();
+    });
+  }
+
+  if (ui.diarizeRecheck) {
+    ui.diarizeRecheck.addEventListener('click', function () {
+      checkDiarize().then(function (ok) {
+        toast(ok ? 'Speaker detection is ready.' : 'Speaker detection is still not running.',
+          { type: ok ? 'success' : 'error' });
+      });
+    });
+  }
+
+  if (ui.speakerAddonBtn) ui.speakerAddonBtn.addEventListener('click', installSpeakerAddon);
+  if (ui.speakerRemoveBtn) ui.speakerRemoveBtn.addEventListener('click', removeSpeakerAddon);
+  if (ui.helpBtn) ui.helpBtn.addEventListener('click', openGuide);
+  if (ui.guideClose) ui.guideClose.addEventListener('click', closeGuide);
+  if (ui.guideOk) ui.guideOk.addEventListener('click', closeGuide);
+  if (ui.guideModal) {
+    ui.guideModal.addEventListener('click', function (e) { if (e.target === ui.guideModal) closeGuide(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !ui.guideModal.hidden) closeGuide();
     });
   }
 
@@ -5586,6 +6065,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       state.language = ui.languageSelect.value;
       save();
       paintFileTask();
+      paintAudioSettings();
       toast('Spoken language: ' + languageLabel(state.language), { type: 'success' });
     });
   }
@@ -5601,9 +6081,24 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   setAiReply('');
   paintUndo();
   paintDiarize();
+  paintAudioSettings();
   initSetupGate();
   initAiSetup();
   checkBackend();
+  checkDiarize();
+  fetch('/setup/status', { cache: 'no-store' })
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (status) {
+      appPackaged = !!(status && status.packaged);
+      paintDiarize();
+      paintBackend();
+    })
+    .catch(function () {});
+  if (state.wsTab === 'ai') refreshAiModels(true);
+  setInterval(checkDiarize, 60000);
+  if (!state.guideSeen && !state.transcripts.some(function (t) { return t.segments.length; })) {
+    openGuide();
+  }
 
   // Keep the elapsed clock warm even when nothing else changes.
   setInterval(function () {

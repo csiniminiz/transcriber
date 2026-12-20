@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcriber · free, private transcription on your own computer</title>
+<meta name="description" content="Turn interviews and recordings into editable text on your own computer. Free, no account, nothing uploaded.">
+<link rel="icon" href="img/logo.png">
+<style>
+  @font-face {
+    font-family: "Silkscreen";
+    src: url("fonts/silkscreen-400.woff2") format("woff2");
+    font-display: swap;
+  }
+  :root {
+    --hot: #ff2d95; --hot-deep: #c4007a; --grape: #9b2fc0; --plum: #5a0f66; --lilac: #c79bff; --lime: #c6ff5e;
+    --ink: #4e0e45; --ink-soft: #94487f; --title: #d1007f;
+    --page: #f6d6ee; --paper: #fffaf4; --paper-2: #fff0f8; --card: #ffffff; --blush: #ffe1f1; --lilac-wash: #f6edff;
+    --line: #ef8cc1; --line-soft: #f8cfe5; --ring: #d9f79a; --drop: rgba(196, 0, 122, 0.14);
+    --head: linear-gradient(135deg, #ff4fa3 0%, #b03ad0 100%);
+    --body: "Trebuchet MS", "Lucida Grande", Verdana, system-ui, sans-serif;
+    --display: "Times New Roman", Times, Georgia, serif;
+    --pixel: "Silkscreen", "Courier New", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --hot: #ff4fa3; --hot-deep: #ff2d95; --grape: #c46bff; --plum: #2a0638; --lilac: #d6b0ff;
+      --ink: #ffe9f7; --ink-soft: #dcb0e4; --title: #ff8fd0;
+      --page: #14002a; --paper: #22083a; --paper-2: #1b052f; --card: #2c0c47; --blush: #4a1250; --lilac-wash: #2a0f4a;
+      --line: #e24fa8; --line-soft: #5c2a7a; --ring: #7da83a; --drop: rgba(255, 79, 163, 0.16);
+      --head: linear-gradient(135deg, #b0128a 0%, #6a1ca8 100%);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(255,255,255,0.55) 0 2px, transparent 3px) 0 0 / 46px 46px,
+      radial-gradient(circle at 70% 60%, rgba(255,255,255,0.35) 0 1.5px, transparent 2.5px) 0 0 / 31px 31px,
+      var(--page);
+    color: var(--ink);
+    font: 16px/1.6 var(--body);
+  }
+  @media (prefers-color-scheme: dark) {
+    body {
+      background:
+        radial-gradient(circle at 12% 8%, rgba(255,180,230,0.22) 0 1.5px, transparent 2.5px) 0 0 / 46px 46px,
+        radial-gradient(circle at 70% 60%, rgba(198,255,94,0.12) 0 1px, transparent 2px) 0 0 / 31px 31px,
+        var(--page);
+    }
+  }
+  a { color: var(--hot-deep); }
+  @media (prefers-color-scheme: dark) { a { color: var(--title); } }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+
+  /* header */
+  .masthead {
+    background:
+      radial-gradient(circle at 20% 30%, rgba(255,255,255,0.5) 0 2px, transparent 3px) 0 0 / 38px 38px,
+      linear-gradient(120deg, #ff4fa3 0%, #d42bb0 45%, #8a2be2 100%);
+    color: #fff;
+    border-bottom: 4px solid var(--lime);
+    box-shadow: 0 4px 0 #ff7a00;
+  }
+  .masthead .wrap { display: flex; align-items: center; gap: 14px; padding: 14px 20px; }
+  .masthead img { width: 54px; height: 54px; border-radius: 14px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--lime); image-rendering: pixelated; }
+  .masthead b { font: italic bold 30px/1 var(--display); text-shadow: 2px 2px 0 #8a0060; }
+  .masthead nav { margin-left: auto; display: flex; gap: 14px; flex-wrap: wrap; }
+  .masthead nav a { color: #fff; font: 11px var(--pixel); text-transform: uppercase; text-decoration: none; letter-spacing: .04em; }
+  .masthead nav a:hover { text-decoration: underline; }
+
+  /* hero */
+  .hero { padding: 44px 0 26px; text-align: center; }
+  .hero h1 {
+    margin: 0 0 10px;
+    font: italic bold clamp(34px, 6vw, 56px)/1.05 var(--display);
+    color: var(--title);
+    text-shadow: 3px 3px 0 var(--blush);
+  }
+  .hero .lede { max-width: 640px; margin: 0 auto 26px; font-size: 18px; color: var(--ink-soft); }
+  .badges { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
+  .badge { padding: 4px 12px; border-radius: 999px; background: var(--card); border: 2px solid var(--line-soft); font-size: 13px; font-weight: bold; }
+  .badge::before { content: "♥ "; color: var(--hot); }
+
+  /* the big button: same plum/pink "game" frame as the app */
+  .dl {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 18px 30px;
+    border: 2px solid #fff0b8; border-radius: 6px;
+    background: linear-gradient(180deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,0) 46%), linear-gradient(180deg, #ff5cae 0%, #a80063 100%);
+    box-shadow: inset 0 0 0 3px #ff2d95, inset 0 0 0 4px #ffe6a3, 0 0 0 1px #c400a8, 0 4px 0 #4a0033, 0 8px 22px rgba(196,0,168,.3);
+    color: #fff; text-decoration: none; text-shadow: 0 1px 0 #5a0033;
+    font: 15px var(--pixel); text-transform: uppercase; letter-spacing: .05em;
+    transition: transform .12s;
+  }
+  .dl:hover { transform: translateY(-2px); color: #fff; }
+  .dl svg { width: 26px; height: 26px; }
+  .dl-meta { margin-top: 12px; font-size: 14px; color: var(--ink-soft); }
+  .dl-other { margin-top: 6px; font-size: 14px; }
+  .dl-other a { margin: 0 6px; }
+  .notice { max-width: 560px; margin: 16px auto 0; padding: 10px 14px; border-radius: 12px; background: var(--lilac-wash); border: 2px solid var(--lilac); font-size: 14px; }
+
+  .shot {
+    margin: 34px auto 0; max-width: 900px;
+    border: 3px solid var(--line); border-radius: 18px; overflow: hidden;
+    box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--ring), 10px 10px 0 6px var(--drop);
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot .dark-shot { display: none; }
+  @media (prefers-color-scheme: dark) { .shot .light-shot { display: none; } .shot .dark-shot { display: block; } }
+
+  /* sections */
+  section { padding: 34px 0; }
+  h2 { margin: 0 0 6px; font: italic bold 34px/1.15 var(--display); color: var(--title); }
+  .kicker { margin: 0 0 4px; font: 11px var(--pixel); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+  .sub { margin: 0 0 20px; color: var(--ink-soft); }
+  .card {
+    background: var(--paper); border: 3px solid var(--line); border-radius: 18px; padding: 22px 24px;
+    box-shadow: 0 0 0 2px var(--card), 7px 7px 0 2px var(--drop);
+  }
+
+  /* OS tabs */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab {
+    padding: 8px 16px; border-radius: 10px; cursor: pointer;
+    background: var(--paper); border: 2px solid var(--line-soft); color: var(--ink-soft);
+    font: 12px var(--pixel); text-transform: uppercase; letter-spacing: .04em;
+  }
+  .tab[aria-selected="true"] { background: var(--card); border-color: var(--line); color: var(--ink); box-shadow: inset 0 -3px 0 var(--hot); }
+  .tab:focus-visible, .dl:focus-visible, summary:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
+  .panel[hidden] { display: none; }
+
+  ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 16px; }
+  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 38px 1fr; gap: 14px; align-items: start; }
+  ol.steps > li::before {
+    content: counter(s);
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: linear-gradient(135deg, #ff5cae, #b03ad0); color: #fff; border: 2px solid var(--card);
+    box-shadow: 0 2px 0 var(--plum); font: 14px var(--pixel);
+  }
+  ol.steps b { color: var(--ink); }
+  .tip { display: block; margin-top: 6px; padding: 8px 12px; border-left: 4px solid #ff7a00; border-radius: 6px; background: #fff3e0; color: #6a3500; font-size: 14.5px; }
+  @media (prefers-color-scheme: dark) { .tip { background: #3a2000; color: #ffd8a8; } }
+  .ui { padding: 1px 7px; border-radius: 6px; background: var(--blush); border: 1px solid var(--line-soft); font-weight: bold; white-space: nowrap; }
+  code { padding: 1px 5px; border-radius: 4px; background: var(--lilac-wash); font-size: 14px; }
+
+  /* use */
+  .three { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .three .card h3 { margin: 6px 0 4px; font: italic bold 22px var(--display); color: var(--title); }
+  .three .card p { margin: 0; color: var(--ink-soft); font-size: 15px; }
+  .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #ff5cae, #b03ad0); color: #fff; font: 13px var(--pixel); }
+
+  /* requirements */
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 2px dotted var(--line-soft); vertical-align: top; }
+  th { width: 34%; color: var(--ink); }
+
+  /* faq */
+  details { background: var(--card); border: 2px solid var(--line-soft); border-radius: 12px; padding: 0; margin-bottom: 10px; }
+  details[open] { border-color: var(--line); }
+  summary { cursor: pointer; padding: 12px 16px; font-weight: bold; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "♥"; color: var(--hot); margin-right: 8px; }
+  details[open] summary::before { content: "♡"; }
+  details > div { padding: 0 16px 14px 38px; color: var(--ink); }
+  details > div p { margin: 0 0 8px; }
+
+  footer { margin-top: 20px; padding: 18px 0 30px; background: var(--head); color: #fff; border-top: 3px solid var(--lime); text-align: center; font-size: 14px; }
+  footer a { color: #fff; }
+  @media (max-width: 640px) { .masthead nav { display: none; } .card { padding: 18px; } }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <img src="img/logo.png" alt="">
+    <b>Transcriber</b>
+    <nav aria-label="On this page">
+      <a href="#install">Install</a>
+      <a href="#use">Use it</a>
+      <a href="#need">What you need</a>
+      <a href="#faq">Questions</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Interviews into text,<br>right on your computer</h1>
+    <p class="lede">Transcriber turns recordings into editable text you can correct, label by speaker and export to Word. It is free, needs no account, and your audio never leaves your computer.</p>
+    <div class="badges">
+      <span class="badge">Free</span>
+      <span class="badge">No account</span>
+      <span class="badge">Works offline</span>
+      <span class="badge">Many languages</span>
+    </div>
+
+    <a class="dl" id="dlMain" href="https://github.com/csiniminiz/transcriber/releases/latest">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+      <span id="dlLabel">Download Transcriber</span>
+    </a>
+    <p class="dl-meta" id="dlMeta">Free download for Mac, Windows and Linux.</p>
+    <p class="dl-other" id="dlOther"></p>
+    <p class="notice" id="dlNotice" hidden></p>
+
+    <div class="shot">
+      <img class="light-shot" src="img/app-light.jpg" width="1200" height="750" alt="Transcriber showing an interview with paragraphs labelled Interviewer and Participant">
+      <img class="dark-shot" src="img/app-dark.jpg" width="1200" height="750" alt="Transcriber in dark mode">
+    </div>
+  </div>
+
+  <section id="install">
+    <p class="kicker">Step by step</p>
+    <h2>Install it</h2>
+    <p class="sub">About 15 minutes, most of it waiting for a one-time download. You do not need to know anything about code.</p>
+
+    <div class="card">
+      <div class="tabs" role="tablist" aria-label="Your computer">
+        <button class="tab" role="tab" id="tab-mac" aria-controls="panel-mac" aria-selected="false">Mac</button>
+        <button class="tab" role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false">Windows</button>
+        <button class="tab" role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="false">Linux</button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-mac" aria-labelledby="tab-mac" hidden>
+        <ol class="steps">
+          <li><div><b>Download</b> with the pink button above. The file ends in <code>.dmg</code> and lands in your <span class="ui">Downloads</span> folder.</div></li>
+          <li><div><b>Double-click the .dmg file.</b> A small window opens. Drag the <span class="ui">Transcriber</span> icon onto the <span class="ui">Applications</span> folder, then close that window.</div></li>
+          <li><div><b>Open Transcriber</b> from your Applications folder (or search for it with <span class="ui">⌘ Space</span>).
+            <span class="tip">The first time, your Mac says it “could not verify” Transcriber. That is expected: the app is free and not registered with Apple, which costs money. Click <span class="ui">Done</span> (not “Move to Bin”) and continue with the next step.</span></div></li>
+          <li><div><b>Allow it once.</b> Open <span class="ui">System Settings</span> → <span class="ui">Privacy &amp; Security</span>. Scroll down to the message about Transcriber and click <span class="ui">Open Anyway</span>, then type your Mac password. You only do this once.</div></li>
+          <li><div><b>Let it set up.</b> Transcriber opens in your web browser and asks to install the speech engine. Keep the box ticked and click <span class="ui">Install Whisper</span>. It downloads about 1.6&nbsp;GB once, which takes 5 to 20 minutes depending on your internet. Then you are ready.</div></li>
+        </ol>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win" hidden>
+        <ol class="steps">
+          <li><div><b>Download</b> with the pink button above. The file ends in <code>-setup.exe</code> and lands in your <span class="ui">Downloads</span> folder.</div></li>
+          <li><div><b>Double-click the setup file.</b>
+            <span class="tip">Windows may show a blue box saying “Windows protected your PC”. That is expected: the app is free and not registered with Microsoft, which costs money. Click <span class="ui">More info</span>, then <span class="ui">Run anyway</span>.</span></div></li>
+          <li><div><b>Click through the installer</b> with <span class="ui">Next</span> and <span class="ui">Install</span>. The default choices are fine.</div></li>
+          <li><div><b>Open Transcriber</b> from the Start menu or the desktop shortcut.</div></li>
+          <li><div><b>Let it set up.</b> Transcriber opens in your web browser and asks to install the speech engine. Keep the box ticked and click <span class="ui">Install Whisper</span>. It downloads about 1.6&nbsp;GB once, which takes 5 to 20 minutes depending on your internet. Then you are ready.</div></li>
+        </ol>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux" hidden>
+        <ol class="steps">
+          <li><div><b>Download</b> the <code>.deb</code> file for Ubuntu, Debian or Mint, or the <code>.AppImage</code> for other distributions.</div></li>
+          <li><div><b>.deb:</b> double-click it and choose <span class="ui">Install</span>. <b>AppImage:</b> right-click it → <span class="ui">Properties</span> → <span class="ui">Permissions</span> → tick <span class="ui">Allow executing file as program</span>, then double-click it.</div></li>
+          <li><div><b>Let it set up.</b> Transcriber opens in your web browser and asks to install the speech engine. Keep the box ticked and click <span class="ui">Install Whisper</span>. It downloads about 1.6&nbsp;GB once.</div></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="use">
+    <p class="kicker">Three steps, every time</p>
+    <h2>Use it</h2>
+    <p class="sub">The app shows these same three numbered steps on the left, and a <span class="ui">How it works</span> button at the top if you get lost.</p>
+    <div class="three">
+      <div class="card"><span class="num">1</span><h3>Add audio</h3><p>Upload an interview recording (most audio and video files work), or record with your microphone. Pick the spoken language under “Audio settings” for the best result.</p></div>
+      <div class="card"><span class="num">2</span><h3>Label speakers</h3><p>Let the optional speaker detection work out who spoke when, or do it by hand. Rename “Speaker 1” to “Interviewer” with the pencil.</p></div>
+      <div class="card"><span class="num">3</span><h3>Check &amp; export</h3><p>Click any text to correct it. Press play to listen along: the current paragraph lights up. Download as a Word document.</p></div>
+    </div>
+  </section>
+
+  <section id="need">
+    <p class="kicker">Before you start</p>
+    <h2>What you need</h2>
+    <div class="card">
+      <table>
+        <tr><th>Computer</th><td>A Mac (macOS 11 or newer), a Windows 10 or 11 PC, or Linux. Any laptop from the last 6 or 7 years is usually fine. No special graphics card.</td></tr>
+        <tr><th>Memory</th><td>8&nbsp;GB or more. Not sure? On a Mac: Apple menu → <span class="ui">About This Mac</span>. On Windows: Start → Settings → System → <span class="ui">About</span>.</td></tr>
+        <tr><th>Free space</th><td>About 10&nbsp;GB.</td></tr>
+        <tr><th>Internet</th><td>Only once, for the setup download. After that it works offline.</td></tr>
+        <tr><th>Speed</th><td>A one-hour interview usually takes 10 to 30 minutes on a recent laptop; older computers can take about as long as the recording. You can keep working while it runs.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="faq">
+    <p class="kicker">Good to know</p>
+    <h2>Questions</h2>
+
+    <details><summary>Is my audio uploaded anywhere?</summary><div><p>No. Everything happens on your own computer. Transcriber opens in your web browser only because that is a convenient window; the page talks to a small helper running on your computer, not to a website. That makes it suitable for confidential interviews, but always follow your institution’s data rules.</p></div></details>
+
+    <details><summary>Where are my transcripts saved? How do I back them up?</summary><div><p>Inside the web browser that Transcriber opens, on this computer. They are kept between sessions. Clearing that browser’s history or “site data” would delete them, so <b>export anything important</b> (step 3 → Word, Markdown or plain text) and keep it with your research files.</p></div></details>
+
+    <details><summary>How accurate is it?</summary><div><p>Very good for clear speech, but not perfect. Names, technical terms, strong accents, background noise and people talking over each other usually need a quick correction. Plan to read through the transcript once while listening.</p></div></details>
+
+    <details><summary>Can it tell who is speaking?</summary><div><p>Yes, if you want it. In step 2 (Speakers), press <span class="ui">Add speaker detection</span> once. It downloads about 100&nbsp;MB, then works offline like the rest of the app. Tell it how many people speak for the best result, then press <span class="ui">Detect speakers now</span>. It is good but not perfect: people talking over each other or very similar voices may need a quick fix, which you do by clicking a paragraph’s name. You can also skip the add-on and label speakers by hand.</p></div></details>
+
+    <details><summary>What are the “AI tools”?</summary><div><p>Optional extras that write summaries, list action items, answer questions about the transcript, or suggest codes and themes for qualitative analysis. They run on your computer too, using a free program called Ollama, which the Mac and Windows versions can install for you (about 6.5&nbsp;GB, and 16&nbsp;GB of memory is recommended). Treat the results as drafts and check them against the transcript.</p></div></details>
+
+    <details><summary>I closed the browser tab. How do I get back?</summary><div><p>Open Transcriber again the usual way; it brings the page back. You can also bookmark <code>http://127.0.0.1:8000</code>, which works while Transcriber is running.</p></div></details>
+
+    <details><summary>Something isn’t working</summary><div>
+      <p><b>“Speech engine: offline”</b>: quit Transcriber completely and open it again. On a Mac, right-click its icon in the Dock and choose Quit. If it keeps happening, restart the computer.</p>
+      <p><b>The setup download stopped</b>: check your internet connection, then quit and reopen Transcriber and click Install again.</p>
+      <p><b>The page looks plain or broken</b>: press <span class="ui">⌘ Shift R</span> (Mac) or <span class="ui">Ctrl Shift R</span> (Windows) to reload it.</p>
+      <p><b>Still stuck?</b> <a href="https://github.com/csiniminiz/transcriber/issues/new">Tell us what happened</a> (a free GitHub account is needed) and include a screenshot.</p>
+    </div></details>
+
+    <details><summary>How do I uninstall it?</summary><div><p><b>Mac:</b> drag Transcriber from Applications to the Bin. <b>Windows:</b> Start → Settings → Apps → Transcriber → Uninstall. Export your transcripts first if you want to keep them.</p></div></details>
+
+    <details><summary>Is it really free? Who makes it?</summary><div><p>Yes. Transcriber is an open-source project; the speech recognition is OpenAI’s free Whisper model, run with the open-source whisper.cpp engine. The <a href="https://github.com/csiniminiz/transcriber">source code is on GitHub</a>.</p></div></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">✧ made with love for researchers ✧ your audio never leaves your computer ✧<br>
+  <a href="https://github.com/csiniminiz/transcriber/releases">All versions</a> · <a href="https://github.com/csiniminiz/transcriber">Source code</a></div>
+</footer>
+
+<script>
+(function () {
+  var REPO = 'csiniminiz/transcriber';
+  var RELEASES = 'https://github.com/' + REPO + '/releases/latest';
+
+  function detectOs() {
+    var p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
+    var ua = navigator.userAgent.toLowerCase();
+    if (/iphone|ipad|android/.test(ua)) return 'mobile';
+    if (p.indexOf('mac') >= 0 || ua.indexOf('mac os') >= 0) return 'mac';
+    if (p.indexOf('win') >= 0 || ua.indexOf('windows') >= 0) return 'win';
+    if (p.indexOf('linux') >= 0 || ua.indexOf('linux') >= 0) return 'linux';
+    return 'mac';
+  }
+
+  var names = { mac: 'Mac', win: 'Windows', linux: 'Linux' };
+  var os = detectOs();
+
+  // Install tabs
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  function showTab(key) {
+    tabs.forEach(function (tab) {
+      var on = tab.id === 'tab-' + key;
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !on;
+    });
+  }
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () { showTab(tab.id.slice(4)); });
+    tab.addEventListener('keydown', function (e) {
+      var i = tabs.indexOf(tab);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        next.focus();
+        next.click();
+      }
+    });
+  });
+  showTab(os === 'mobile' ? 'mac' : os);
+
+  var label = document.getElementById('dlLabel');
+  var meta = document.getElementById('dlMeta');
+  var other = document.getElementById('dlOther');
+  var notice = document.getElementById('dlNotice');
+  var main = document.getElementById('dlMain');
+
+  if (os === 'mobile') {
+    notice.hidden = false;
+    notice.textContent = 'Transcriber runs on a computer, not a phone or tablet. Open this page on your laptop or desktop to download it.';
+  } else {
+    label.textContent = 'Download for ' + names[os];
+  }
+
+  function pick(assets, key) {
+    var tests = {
+      mac: /macos.*\.dmg$/i,
+      win: /windows.*setup\.exe$/i,
+      linux: /linux.*\.deb$/i,
+      appimage: /\.AppImage$/i
+    };
+    for (var i = 0; i < assets.length; i++) if (tests[key].test(assets[i].name)) return assets[i];
+    return null;
+  }
+  function size(asset) { return Math.round(asset.size / 1048576) + ' MB'; }
+
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest')
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (release) {
+      if (!release || !release.assets) return;
+      var assets = release.assets;
+      var version = String(release.tag_name || '').replace(/^v/, '');
+      var mine = os === 'mobile' ? null : pick(assets, os);
+      if (mine) {
+        main.href = mine.browser_download_url;
+        meta.textContent = 'Version ' + version + ' · ' + size(mine) + ' · ' + names[os];
+      } else {
+        meta.textContent = 'Version ' + version;
+      }
+      var links = [];
+      ['mac', 'win', 'linux', 'appimage'].forEach(function (key) {
+        if (key === os) return;
+        var asset = pick(assets, key);
+        if (!asset) return;
+        var text = key === 'appimage' ? 'Linux (AppImage)' : key === 'linux' ? 'Linux (.deb)' : names[key];
+        links.push('<a href="' + asset.browser_download_url + '">' + text + '</a>');
+      });
+      if (links.length) other.innerHTML = 'Other computers: ' + links.join(' · ');
+    })
+    .catch(function () {
+      main.href = RELEASES;
+    });
+})();
+</script>
+</body>
+</html>

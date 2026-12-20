@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Speaker diarization service for the Transcriber.
 
-POST /diarize  (multipart: file = audio)  ->  {"segments": [{"start": s, "end": s, "speaker": "SPEAKER_00"}, ...]}
+POST /diarize  (multipart: file = audio, optional mode = accurate|fast,
+               optional num_speakers = 1..10)
+               ->  {"segments": [{"start": s, "end": s, "speaker": "SPEAKER_00"}, ...]}
 GET  /health   ->  {"status": "ok"}
 
 Prerequisites (see README):
@@ -37,12 +39,13 @@ def get_pipeline():
             kwargs["token" if "token" in params else "use_auth_token"] = token
         _pipeline = Pipeline.from_pretrained(MODEL, **kwargs)
 
-        # Faster inference: larger batches and a coarser segmentation step
-        # (3s instead of 0.5s). Speaker turns stay accurate to a few seconds.
+        # Larger batches are faster and do not change the result. The
+        # segmentation step is left at pyannote's default: coarsening it made
+        # speaker changes land seconds late, which mislabelled short replies.
+        # (Use mode=fast when speed matters more than precision.)
         try:
             _pipeline.embedding_batch_size = 128
             _pipeline._segmentation.batch_size = 64
-            _pipeline._segmentation.step = 3.0
         except Exception:
             pass
 
@@ -70,11 +73,12 @@ def get_embedding_model():
     return _embedding_model
 
 
-def diarize_fast(path):
-    """Fast 2-speaker diarization from fixed 2s windows + embedding clustering.
+def diarize_fast(path, num_speakers=None):
+    """Fast diarization from fixed 2s windows + embedding clustering.
 
-    Much faster than the full pyannote pipeline, but assumes roughly two
-    speakers and does not model overlapping speech. Good for interviews.
+    Much faster than the full pyannote pipeline but does not model
+    overlapping speech. With num_speakers it uses exactly that many
+    clusters; otherwise it picks 1-6 speakers by silhouette score.
     """
     import numpy as np
     import torch
@@ -126,20 +130,31 @@ def diarize_fast(path):
     x = np.vstack(vectors)
 
     labels = np.zeros(len(x), dtype=int)
-    if len(x) >= 6:
-        labels = KMeans(n_clusters=2, n_init=10, random_state=0).fit(x).labels_.astype(int)
-        counts = np.bincount(labels)
-        if counts.min() < max(2, int(0.05 * len(labels))):
-            labels = np.zeros(len(x), dtype=int)
-        else:
-            # When both clusters overlap heavily, treat it as a single speaker.
-            sample = np.linspace(0, len(x) - 1, min(len(x), 600)).astype(int)
-            try:
-                score = silhouette_score(x[sample], labels[sample], metric="cosine")
-            except Exception:
-                score = 1.0
-            if score < 0.06:
-                labels = np.zeros(len(x), dtype=int)
+    sample = np.linspace(0, len(x) - 1, min(len(x), 600)).astype(int)
+
+    def cluster(k):
+        found = KMeans(n_clusters=k, n_init=10, random_state=0).fit(x).labels_.astype(int)
+        try:
+            score = silhouette_score(x[sample], found[sample], metric="cosine")
+        except Exception:
+            score = 0.0
+        return found, score
+
+    if num_speakers and num_speakers > 1 and len(x) >= num_speakers * 3:
+        labels, _ = cluster(min(num_speakers, len(x)))
+    elif not num_speakers and len(x) >= 6:
+        best = None
+        for k in range(2, min(6, len(x) // 3) + 1):
+            found, score = cluster(k)
+            counts = np.bincount(found, minlength=k)
+            # Ignore splits that invent a speaker from a handful of windows.
+            if counts.min() < max(2, int(0.04 * len(found))):
+                continue
+            if best is None or score > best[1] + 0.01:
+                best = (found, score)
+        # When clusters overlap heavily, it is most likely a single speaker.
+        if best is not None and best[1] >= 0.06:
+            labels = best[0]
 
     # Renumber clusters by first appearance.
     order = {}
@@ -199,6 +214,14 @@ def diarize_fast(path):
     return segments
 
 
+def _speaker_count(raw):
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if 1 <= value <= 10 else None
+
+
 @app.after_request
 def cors(resp):
     resp.headers["Access-Control-Allow-Origin"] = "*"
@@ -223,13 +246,23 @@ def diarize():
 
     try:
         mode = (request.form.get("mode") or "accurate").lower()
+        num_speakers = _speaker_count(request.form.get("num_speakers"))
         if mode == "fast":
-            segments = diarize_fast(path)
+            segments = diarize_fast(path, num_speakers)
         else:
-            diarization = get_pipeline()(path)
+            kwargs = {"num_speakers": num_speakers} if num_speakers else {}
+            result = get_pipeline()(path, **kwargs)
+            # pyannote 4.x returns an object; 3.x returns the annotation itself.
+            # The "exclusive" variant (4.x) has no overlaps, which suits
+            # transcripts where each word gets exactly one speaker.
+            annotation = (
+                getattr(result, "exclusive_speaker_diarization", None)
+                or getattr(result, "speaker_diarization", None)
+                or result
+            )
             segments = [
                 {"start": round(turn.start, 3), "end": round(turn.end, 3), "speaker": label}
-                for turn, _, label in diarization.itertracks(yield_label=True)
+                for turn, _, label in annotation.itertracks(yield_label=True)
             ]
         return jsonify({"segments": segments})
     except Exception as e:  # surface a readable error to the caller
