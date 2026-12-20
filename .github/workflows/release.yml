@@ -90,6 +90,101 @@ jobs:
           gh release upload "$tag" engine-assets/* --repo "$GITHUB_REPOSITORY" --clobber
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
 
+  speaker-engine:
+    # The optional "speaker detection" add-on: a small helper program per
+    # platform (server/speaker_helper.py + sherpa-onnx), downloaded by the
+    # app only when the user turns the add-on on.
+    name: Speaker helper (${{ matrix.label }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            label: macOS Apple silicon
+            asset: speaker-helper-macos-arm64
+            format: gztar
+          - os: macos-15-intel
+            label: macOS Intel
+            asset: speaker-helper-macos-x64
+            format: gztar
+          - os: windows-latest
+            label: Windows
+            asset: speaker-helper-windows-x64
+            format: zip
+          - os: ubuntu-22.04
+            label: Linux
+            asset: speaker-helper-linux-x64
+            format: gztar
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip pyinstaller numpy "sherpa-onnx>=1.12,<2"
+
+      - name: Build the helper
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --name speaker-helper \
+            --collect-all sherpa_onnx \
+            --distpath helper-dist --workpath helper-build --specpath helper-build \
+            server/speaker_helper.py
+          exe=helper-dist/speaker-helper/speaker-helper
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          "$exe" --selftest
+          echo "HELPER_EXE=$exe" >> "$GITHUB_ENV"
+
+      - name: Test on a recording with the real models
+        shell: bash
+        run: |
+          mkdir -p smoke && cd smoke
+          curl -fsSL -o seg.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2
+          tar -xjf seg.tar.bz2
+          curl -fsSL -o voice.onnx "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM%2B%2B.onnx"
+          cd ..
+          python packaging/speakers/smoke_test.py "$HELPER_EXE" \
+            smoke/sherpa-onnx-pyannote-segmentation-3-0/model.onnx smoke/voice.onnx
+
+      - name: Package
+        shell: bash
+        run: |
+          python -c "import shutil; shutil.make_archive('${{ matrix.asset }}', '${{ matrix.format }}', 'helper-dist', 'speaker-helper')"
+          ls -lh ${{ matrix.asset }}.*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speaker-${{ matrix.asset }}
+          path: ${{ matrix.asset }}.*
+          if-no-files-found: error
+
+  speaker-release:
+    name: Publish speaker helpers
+    needs: speaker-engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: speaker-*
+          path: speaker-assets
+          merge-multiple: true
+
+      - name: Publish speaker assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=speaker-engine-1
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Speaker detection add-on (helpers)" \
+              --notes "Downloaded by Transcriber when a user turns on automatic speaker detection. Built from server/speaker_helper.py with sherpa-onnx. Not the Transcriber release."
+          gh release upload "$tag" speaker-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
   windows:
     name: Windows installer
     needs: verify
@@ -168,8 +263,11 @@ jobs:
 
   release:
     name: Draft GitHub release
-    needs: [verify, engine-release, windows, macos, linux]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, engine-release, speaker-release, windows, macos, linux]
+    # Runs for a pushed v* tag, or when started by hand from the Actions tab
+    # ("Run workflow"), which needs no terminal: the tag is then created from
+    # APP_VERSION when the draft is published.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -199,8 +297,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(python3 -c "import re;print(re.search(r'APP_VERSION\s*=\s*\"([^\"]+)\"', open('server/serve.py').read()).group(1))")
-          gh release create "$GITHUB_REF_NAME" release/* \
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release named $tag already exists. Raise APP_VERSION in server/serve.py, or delete that release first."
+            exit 1
+          fi
+          gh release create "$tag" release/* \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --draft \
             --title "Transcriber $version" \
             --notes-file RELEASE_NOTES.md
