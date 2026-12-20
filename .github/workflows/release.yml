@@ -100,7 +100,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             label: macOS Apple silicon
             asset: speaker-helper-macos-arm64
             format: gztar
