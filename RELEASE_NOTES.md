@@ -1,6 +1,18 @@
-# Transcriber 1.1.1
+# Transcriber 1.1.2
 
 **New here?** Follow the step-by-step guide on the [download page](https://csiniminiz.github.io/transcriber/).
+
+## What's new in 1.1.2
+
+- **No more silent data loss with many long interviews.** Transcripts used to be saved in a small browser area (about 5 MB, roughly five or six hour-long interviews). Beyond that, saving failed without warning. They are now saved in the browser's large database, and you get a clear warning if saving ever fails.
+- **Linux setup fix:** the speech model download no longer fails at the last step on computers where the temporary folder is on a separate disk.
+- **Thematic analysis works on large projects:** the final steps no longer lose their instructions when the codebook is long.
+- **Downloads keep accented letters in file names** (“Interjú Ágnessel.md” instead of “Interj-gnessel.md”), and Word export can no longer be broken by invisible characters pasted into a transcript.
+- **Computer audio in Safari and Firefox:** instead of a confusing error, the app explains that this needs Chrome or Edge.
+
+---
+
+# Transcriber 1.1.1
 
 ## What's new in 1.1.1
 

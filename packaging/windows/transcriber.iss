@@ -3,7 +3,7 @@
 #define MyAppExeName "Transcriber.exe"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.1"
+  #define MyAppVersion "1.1.2"
 #endif
 #ifndef MyDist
   #define MyDist "..\..\dist\Transcriber"

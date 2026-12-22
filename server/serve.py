@@ -26,7 +26,7 @@ import webbrowser
 import zipfile
 from xml.sax.saxutils import escape
 
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 PORT = 8000
 OLLAMA = "http://127.0.0.1:11434"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root
@@ -246,7 +246,9 @@ def _install_whisper():
         if not os.path.isfile(WHISPER_MODEL):
             _set_setup(stage="Speech model", detail="Downloading the 1.6 GB speech model…",
                        downloaded=0, total=0, percent=10, error="")
-            fd, temp_model = tempfile.mkstemp(prefix="transcriber-model-", suffix=".download")
+            # Download next to the final file: os.replace cannot move across
+            # disks, and on Linux /tmp is often a separate (memory) disk.
+            fd, temp_model = tempfile.mkstemp(prefix="transcriber-model-", suffix=".download", dir=MODEL_DIR)
             os.close(fd)
             try:
                 _download(MODEL_URL, temp_model,
@@ -632,7 +634,10 @@ def _docx_run(text, bold=False, italic=False, color=None, size=None):
     if size:
         props += '<w:sz w:val="%d"/>' % size
     rpr = '<w:rPr>%s</w:rPr>' % props if props else ''
-    return '<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % (rpr, escape(str(text)))
+    # XML 1.0 forbids most control characters; one pasted into a transcript
+    # would make Word refuse to open the file.
+    clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", str(text))
+    return '<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % (rpr, escape(clean))
 
 
 def _docx_text(text):

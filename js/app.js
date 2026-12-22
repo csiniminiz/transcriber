@@ -2,7 +2,7 @@ const WHISPER_URL = 'http://127.0.0.1:8080';
 const DIARIZE_URL = 'http://127.0.0.1:8765';
 
 /* Transcriber — standalone, dependency-free local Whisper front-end. */
-(function () {
+(async function () {
   'use strict';
 
   // ---------------------------------------------------------------- config
@@ -382,6 +382,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     out.speakerCount = SPEAKER_COUNTS.indexOf(String(raw.speakerCount)) >= 0
       ? String(raw.speakerCount) : 'auto';
     out.guideSeen = raw.guideSeen === true;
+    out.savedAt = Number(raw.savedAt) || 0;
     out.inputDevice = typeof raw.inputDevice === 'string' ? raw.inputDevice : '';
     out.notifyTouched = raw.notifyTouched === true;
     out.notifyDone = out.notifyTouched ? raw.notifyDone === true : true;
@@ -395,13 +396,89 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { raw = null; }
     if (!raw) return seedState();
     try {
-      return normalizeState(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.storedIn === 'indexeddb') localIsMarker = true;
+      return normalizeState(parsed);
     } catch (e) {
       return seedState();
     }
   }
 
-  let state = loadState();
+  // ---------------------------------------------------------------- storage
+  // Transcripts (with word timings) quickly outgrow localStorage, which most
+  // browsers cap at about 5 MB. The full state is therefore kept in
+  // IndexedDB, which has room for gigabytes; localStorage keeps a copy only
+  // while it fits, for a fast start. Whichever copy is newer wins on load.
+  const STATE_DB_NAME = 'transcriber.state';
+  let stateDbPromise = null;
+  let saveWarned = false;
+  let localIsMarker = false;
+  // Set when the full copy lives only in IndexedDB but could not be read:
+  // saving then would replace the real transcripts with an empty list.
+  let storageLocked = false;
+
+  function stateDb() {
+    if (!stateDbPromise) {
+      stateDbPromise = new Promise(function (resolve, reject) {
+        if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+        const req = indexedDB.open(STATE_DB_NAME, 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore('state'); };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+        req.onblocked = function () { reject(new Error('IndexedDB blocked')); };
+      });
+      stateDbPromise.catch(function () { stateDbPromise = null; });
+    }
+    return stateDbPromise;
+  }
+
+  function stateDbRequest(mode, run) {
+    return stateDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction('state', mode);
+        const req = run(tx.objectStore('state'));
+        tx.oncomplete = function () { resolve(req ? req.result : undefined); };
+        tx.onerror = function () { reject(tx.error); };
+        tx.onabort = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  async function loadStateAsync() {
+    const local = loadState();
+    let stored = null;
+    try {
+      stored = await Promise.race([
+        stateDbRequest('readonly', function (store) { return store.get('main'); }),
+        new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 4000); })
+      ]);
+    } catch (e) {
+      stored = null;
+    }
+    // With only a marker in localStorage, IndexedDB holds the real copy,
+    // even if the marker's time is newer (the last write may not have
+    // finished when the app was closed).
+    if (stored && typeof stored.json === 'string' &&
+        (localIsMarker || (Number(stored.savedAt) || 0) >= (Number(local.savedAt) || 0))) {
+      try { return normalizeState(JSON.parse(stored.json)); } catch (e) { /* fall back */ }
+    }
+    if (localIsMarker) storageLocked = true;
+    return local;
+  }
+
+  function warnNotSaved() {
+    if (saveWarned) return;
+    saveWarned = true;
+    if (ui.saveText) ui.saveText.textContent = 'Not saved!';
+    toast('Your latest changes could not be saved in this browser (it may be out of space or in ' +
+      'private mode). Export the transcript now (step 3) so nothing is lost.', { type: 'error', duration: 15000 });
+  }
+
+  let state = await loadStateAsync();
+  // Ask the browser not to clear Transcriber's data when disk space runs low.
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  } catch (e) { /* ignore */ }
   let lastSaved = null;
   let searchQuery = '';
   let segCount = 0;
@@ -515,9 +592,41 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
   const save = debounce(saveNow, 250);
 
   function saveNow() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* unavailable */ }
-    lastSaved = Date.now();
-    paintSaveState();
+    if (storageLocked) {
+      if (!saveWarned) {
+        saveWarned = true;
+        toast('Your saved transcripts could not be opened just now, so nothing is being saved ' +
+          'to protect them. Quit Transcriber and open it again.', { type: 'error', duration: 20000 });
+      }
+      return;
+    }
+    state.savedAt = Date.now();
+    const json = JSON.stringify(state);
+    let localOk = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, json);
+      localOk = true;
+    } catch (e) {
+      // Too big for localStorage: leave only a marker, so an older full copy
+      // there can never be mistaken for the newest one.
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ storedIn: 'indexeddb', savedAt: state.savedAt }));
+      } catch (e2) { /* ignore */ }
+    }
+    if (localOk) {
+      lastSaved = Date.now();
+      paintSaveState();
+    }
+    const savedAt = state.savedAt;
+    stateDbRequest('readwrite', function (store) {
+      return store.put({ json: json, savedAt: savedAt }, 'main');
+    }).then(function () {
+      saveWarned = false;
+      lastSaved = Date.now();
+      paintSaveState();
+    }).catch(function () {
+      if (!localOk) warnNotSaved();
+    });
   }
 
   // ---------------------------------------------------------------- DOM refs
@@ -3658,8 +3767,17 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     return lines.join('\n') + '\n';
   }
 
+  // File-name-safe version of a title. Keeps accented and non-Latin letters
+  // (“Interjú Ágnessel” stays readable); drops only characters that
+  // Windows, macOS or Linux do not allow in file names.
   function slugify(text) {
-    return String(text || 'transcript').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'transcript';
+    return String(text || 'transcript')
+      .normalize('NFC')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+|\.+$/g, '')
+      .slice(0, 120) || 'transcript';
   }
 
   function docxFilename(title) {
@@ -4055,6 +4173,15 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
     ask: 'Write down everything in this part that helps answer the question, with timestamps. ' +
       'If nothing is relevant, reply “Nothing relevant.”'
   };
+
+  // A context window big enough for the prompt *and* the answer, so Ollama
+  // never silently drops the start of a long prompt (the instructions).
+  function thematicOptions(promptChars, predict, temperature) {
+    const needed = Math.ceil(promptChars / 3) + predict + 800;
+    let ctx = 8192;
+    while (ctx < needed && ctx < 32768) ctx *= 2;
+    return { temperature: temperature, num_ctx: ctx, num_predict: predict };
+  }
 
   function aiContextOptions(chars) {
     const needed = Math.ceil(chars / 3) + 1500;
@@ -4909,9 +5036,9 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           (aiRun.doneCalls / aiRun.totalCalls) * 100);
         const mergeStart = Date.now();
         try {
-          const mergeReply = await ollamaChat(model, THEMATIC_MERGE_SYSTEM,
-            thematicMergePrompt(codebook),
-            { format: 'json', options: { temperature: 0, num_ctx: 8192, num_predict: 1000 } });
+          const mergePrompt = thematicMergePrompt(codebook);
+          const mergeReply = await ollamaChat(model, THEMATIC_MERGE_SYSTEM, mergePrompt,
+            { format: 'json', options: thematicOptions(THEMATIC_MERGE_SYSTEM.length + mergePrompt.length, 1000, 0) });
           mergeCodebook(codebook, parseJsonLoose(mergeReply, 'merge'));
         } catch (mergeError) {
           if (mergeError && mergeError.name === 'AbortError') throw mergeError;
@@ -4936,7 +5063,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           : '';
         return (index + 1) + '. ' + entry.code + ' — ' + (entry.definition || '') +
           ' (' + entry.quotes.length + ' quotes' + recs + ')' +
-          (sample ? ' e.g. “' + sample.text + '” [' + (sample.transcriptTitle || '') + ' ' +
+          (sample ? ' e.g. “' + String(sample.text || '').slice(0, 220) + '” [' + (sample.transcriptTitle || '') + ' ' +
             (sample.speaker || '') + ' ' + (sample.timestamp || '') + ']' : '');
       }).join('\n');
 
@@ -4950,7 +5077,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
       const projectLabel = multi ? sources.length + ' recordings' : sources[0].title;
       let themesReply = await ollamaChat(model, THEMATIC_THEME_SYSTEM,
         thematicThemePrompt(projectLabel, codebookText),
-        { format: 'json', options: { temperature: 0.2, num_ctx: 8192, num_predict: 1800 } });
+        { format: 'json', options: thematicOptions(THEMATIC_THEME_SYSTEM.length + codebookText.length, 1800, 0.2) });
       let parsed;
       try {
         parsed = parseJsonLoose(themesReply, 'themes');
@@ -4960,7 +5087,7 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
           (aiRun.doneCalls / aiRun.totalCalls) * 100);
         themesReply = await ollamaChat(model, THEMATIC_THEME_SYSTEM,
           thematicThemePrompt(projectLabel, codebookText, true),
-          { format: 'json', options: { temperature: 0.2, num_ctx: 8192, num_predict: 2200 } });
+          { format: 'json', options: thematicOptions(THEMATIC_THEME_SYSTEM.length + codebookText.length, 2200, 0.2) });
         parsed = parseJsonLoose(themesReply, 'themes');
       }
       const themes = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.themes) ? parsed.themes : []);
@@ -5785,6 +5912,17 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
         else toast('Stop the microphone recording first.');
         return;
       }
+      // Only Chromium browsers can share the computer's sound with a page.
+      const ua = navigator.userAgent;
+      const firefox = /firefox/i.test(ua);
+      const safari = /safari/i.test(ua) && !/chrome|chromium|crios|edg\//i.test(ua);
+      if (firefox || safari) {
+        toast((firefox ? 'Firefox' : 'Safari') + ' cannot record computer audio. Open ' +
+          location.origin + ' in Google Chrome or Microsoft Edge to use this; ' +
+          'your transcripts stay in this browser, so export them first if you switch. ' +
+          'Microphone recording and file upload work here as usual.', { duration: 12000 });
+        return;
+      }
       const t = current();
       if (!t) return;
       startRecording(t.id, 'system');
@@ -6071,7 +6209,6 @@ const DIARIZE_URL = 'http://127.0.0.1:8765';
 
   // Firefox cannot capture system audio; the input picker (e.g. BlackHole) is
   // the supported route there.
-  if (ui.sysBtn && /firefox/i.test(navigator.userAgent)) ui.sysBtn.hidden = true;
 
   if (ui.inputDevice) {
     refreshInputDevices();
