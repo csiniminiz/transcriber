@@ -168,7 +168,9 @@
 
   footer { margin-top: 20px; padding: 18px 0 30px; background: var(--head); color: #fff; border-top: 3px solid var(--lime); text-align: center; font-size: 14px; }
   footer a { color: #fff; }
-  @media (max-width: 640px) { .masthead nav { display: none; } .card { padding: 18px; } }
+  footer .credit { margin: 10px 0 0; text-align: right; font-size: 11.5px; line-height: 1.5; color: rgba(255,255,255,0.92); }
+  footer .credit a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+  @media (max-width: 640px) { .masthead nav { display: none; } .card { padding: 18px; } footer .credit { text-align: center; } }
 </style>
 </head>
 <body>
@@ -311,7 +313,9 @@
 
 <footer>
   <div class="wrap">✧ made with love for researchers ✧ your audio never leaves your computer ✧<br>
-  <a href="https://github.com/csiniminiz/transcriber/releases">All versions</a> · <a href="https://github.com/csiniminiz/transcriber">Source code</a></div>
+  <a href="https://github.com/csiniminiz/transcriber/releases">All versions</a> · <a href="https://github.com/csiniminiz/transcriber">Source code</a>
+  <p class="credit">Logo base: pixel microphone by <a href="https://nikoichu.itch.io/pixel-icons" target="_blank" rel="noopener">Nikoichu</a> and star sprites by <a href="https://greatdocbrown.itch.io/coins-gems-etc" target="_blank" rel="noopener">greatdocbrown</a> (CC0), recoloured.</p>
+  </div>
 </footer>
 
 <script>
